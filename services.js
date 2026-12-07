@@ -1,6 +1,6 @@
 // ============================================================
 //  SimTrack — Service Commissioning
-//  One workspace per new service (e.g. L&D, NICU, C-Section OR):
+//  One workspace per new service (e.g. OB/GYN & L&D, NICU):
 //  a dedicated scenario set, sessions & carried-forward gaps scoped to the
 //  service, and a dedicated readiness report for leadership.
 // ============================================================
@@ -40,6 +40,24 @@ function renderModuleNav() {
       getServices().map(s => `<option value="${escHtml(s.id)}">${escHtml(s.name)}</option>`).join("");
     pf.value = [...pf.options].some(o => o.value === keep) ? keep : "";
   }
+}
+
+// Other commissioned services whose scenario set also includes this scenario.
+function scenarioOverlaps(scenarioId, exceptServiceId = null) {
+  return getServices().filter(sv => sv.id !== exceptServiceId && (sv.scenarioIds || []).includes(scenarioId));
+}
+function overlapChips(scenarioId, exceptServiceId = null) {
+  const o = scenarioOverlaps(scenarioId, exceptServiceId);
+  return o.length ? `<span class="overlap-tag" title="This scenario is also in the ${escHtml(o.map(x => x.name).join(", "))} scenario set">⇄ Overlaps with ${o.map(x => escHtml(x.code || x.name)).join(", ")}</span>` : "";
+}
+
+// Library card tag: which services use the scenario; highlighted when shared.
+function serviceUseTag(scenarioId) {
+  const o = scenarioOverlaps(scenarioId);
+  if (!o.length) return "";
+  const names = o.map(x => escHtml(x.code || x.name)).join(" · ");
+  return o.length > 1 ? `<span class="overlap-tag" title="Shared by ${o.length} services">⇄ ${names}</span>`
+    : `<span class="svc-use-tag">${names}</span>`;
 }
 
 // ── Metrics ───────────────────────────────────────────────────
@@ -112,7 +130,7 @@ function renderServicesOverview() {
       <div class="module-empty">
         <i class="ti ti-rocket"></i>
         <h3>No services in commissioning yet</h3>
-        <p>Create a workspace for each new service (for example L&amp;D, NICU or the C-Section OR). Each one gets its own
+        <p>Create a workspace for each new service (for example OB/GYN &amp; L&amp;D, or NICU). Each one gets its own
         scenario set, sessions, carried-forward gaps and a dedicated readiness report for leadership.</p>
         <button class="btn-primary" onclick="openServiceModal()">+ New Service</button>
       </div>`;
@@ -230,6 +248,7 @@ function svcScenariosHtml(svc) {
     ${d.rows.length ? `<div class="scenario-cards">${d.rows.map(r => `
       <div class="scenario-card">
         <div class="scenario-card-dept">${escHtml(r.sc.department || "—")}</div>
+        ${overlapChips(r.sc.id, svc.id)}
         <div class="scenario-card-title">${escHtml(r.sc.title)}</div>
         <div class="scenario-card-desc">${escHtml(r.sc.goal || "")}</div>
         <div class="scenario-card-meta">
@@ -459,6 +478,10 @@ function openServiceModal(id = null) {
   document.getElementById("svcStatus").value = s?.status || "planning";
   document.getElementById("svcDesc").value = s?.description || "";
   document.getElementById("svcDeleteBtn").style.display = s ? "" : "none";
+  const others = getServices().filter(x => x.id !== id);
+  document.getElementById("svcMergeWrap").style.display = s ? "" : "none";
+  document.getElementById("svcMergeInto").innerHTML = `<option value="">Hospital-wide programme</option>` +
+    others.map(x => `<option value="${escHtml(x.id)}">${escHtml(x.name)}</option>`).join("");
   document.getElementById("svcSuggestWrap").style.display = s ? "none" : "";
   document.getElementById("svcName").oninput = () => { renderSvcNameList(); if (!_editingServiceId) renderSvcSuggestions(); };
   document.getElementById("svcName").onfocus = () => { document.getElementById("svcNameCombo").classList.remove("open"); };
@@ -472,10 +495,8 @@ function openServiceModal(id = null) {
 // text already typed, so on Edit (name filled in) it showed nothing. This list
 // always shows every common service; typing highlights matches.
 const COMMON_SERVICES = [
-  "Women's & Newborn: OB/GYN, L&D & NICU",
   "Obstetrics, Gynaecology & Labour and Delivery",
   "Neonatal Intensive Care Unit (NICU)",
-  "Caesarean Section Operating Room",
   "Pediatric Inpatient Services",
   "Cardiac Catheterisation Lab",
   "Dialysis Unit"
@@ -505,8 +526,8 @@ document.addEventListener("click", e => {
 
 // Suggest library scenarios that look relevant to the service name.
 const SVC_KEYWORDS = [
-  [/ob|gyn|labou?r|deliver|l&d|matern|obstet|women|newborn/i, /labor.{0,5}delivery|l&d|obstet|matern|gyn|antenatal|postnatal/i],
-  [/nicu|neonat|newborn/i, /neonat|nicu|newborn|labor.{0,5}delivery/i],
+  [/\bob\b|ob\/|gyn|labou?r|deliver|l&d|matern|obstet|women/i, /labor.{0,5}delivery|l&d|obstet|matern|gyn|antenatal|postnatal/i],
+  [/nicu|neonat|newborn/i, /neonat|nicu|newborn/i],
   [/c.?section|caesar|cesar/i, /labor.{0,5}delivery|operating room|obstet/i],
   [/p(a)?ediatric|picu|child/i, /p(a)?ediatric|picu/i],
   [/\bor\b|operating|surg/i, /operating room|surg/i],
@@ -520,7 +541,7 @@ function renderSvcSuggestions() {
   const rules = SVC_KEYWORDS.filter(([n]) => n.test(name)).map(([, sc]) => sc);
   const matches = rules.length ? getAllScenarios().filter(sc => rules.some(r => r.test(`${sc.title} ${sc.department}`))) : [];
   el.innerHTML = matches.length
-    ? matches.map(sc => `<label class="svc-suggest"><input type="checkbox" value="${escHtml(sc.id)}"${sc.priority === "wave2" ? "" : " checked"}> <span>${escHtml(sc.title)}${sc.priority === "wave2" ? ' <em class="svc-wave">second wave</em>' : ""}<small>${escHtml(sc.department || "")}</small></span></label>`).join("")
+    ? matches.map(sc => `<label class="svc-suggest"><input type="checkbox" value="${escHtml(sc.id)}"${sc.priority === "wave2" ? "" : " checked"}> <span>${escHtml(sc.title)}${sc.priority === "wave2" ? ' <em class="svc-wave">second wave</em>' : ""} ${overlapChips(sc.id)}<small>${escHtml(sc.department || "")}</small></span></label>`).join("")
     : `<p class="empty-note">${name ? "No obviously matching scenarios — add them from the Scenarios tab after saving." : "Type a service name to see matching scenarios."}</p>`;
 }
 
@@ -555,10 +576,15 @@ function confirmDeleteService() {
   const s = getServiceById(_editingServiceId);
   if (!s) return;
   const n = getSessions().filter(x => x.serviceId === s.id).length;
-  if (!confirm(`Delete the service workspace "${s.name}"?\n\n${n} session(s) and their gaps are NOT deleted — they move back to the hospital-wide programme.`)) return;
-  // Detach sessions/gaps so nothing points at a missing service.
-  getSessions().filter(x => x.serviceId === s.id).forEach(x => updateSession(x.id, { serviceId: null }));
-  getGaps().filter(g => g.serviceId === s.id).forEach(g => updateGap(g.id, { serviceId: null }));
+  const ng = getGaps().filter(g => g.serviceId === s.id).length;
+  const into = document.getElementById("svcMergeInto")?.value || "";
+  const target = into ? getServiceById(into) : null;
+  const dest = target ? `move into "${target.name}"` : "move back to the hospital-wide programme";
+  if (!confirm(`Delete the service workspace "${s.name}"?\n\nNothing is lost: its ${n} session(s), their gaps and ${ng} other gap(s) ${dest}.${target ? " Its scenarios are added to that service's set." : ""}`)) return;
+  // Re-home sessions/gaps so nothing points at a missing service.
+  getSessions().filter(x => x.serviceId === s.id).forEach(x => updateSession(x.id, { serviceId: into || null }));
+  getGaps().filter(g => g.serviceId === s.id).forEach(g => updateGap(g.id, { serviceId: into || null }));
+  if (target) updateService(target.id, { scenarioIds: [...new Set([...(target.scenarioIds || []), ...(s.scenarioIds || [])])] });
   deleteService(s.id);
   closeModal("serviceModal");
   renderModuleNav();
@@ -582,7 +608,7 @@ function renderSvcScenarioPick() {
     .filter(sc => !q || `${sc.title} ${sc.department} ${sc.goal || ""}`.toLowerCase().includes(q));
   document.getElementById("svcPickList").innerHTML = list.length ? list.map(sc => `
     <label class="svc-suggest"><input type="checkbox" value="${escHtml(sc.id)}"${checked.has(sc.id) ? " checked" : ""}>
-      <span>${escHtml(sc.title)}<small>${escHtml(sc.department || "")}</small></span></label>`).join("")
+      <span>${escHtml(sc.title)} ${overlapChips(sc.id, svc?.id)}<small>${escHtml(sc.department || "")}</small></span></label>`).join("")
     : `<p class="empty-note">No more scenarios match.</p>`;
 }
 

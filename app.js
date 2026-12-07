@@ -1414,6 +1414,7 @@ function renderScenarioCards() {
         ${isCustom ? '<span class="custom-badge">Custom</span>' : ""}
         ${sc.priority === "core" ? '<span class="priority-badge priority-core" title="Run before go-live">Core</span>' : sc.priority === "wave2" ? '<span class="priority-badge priority-wave2" title="Early operation">Second wave</span>' : ""}
       </div>
+      ${typeof serviceUseTag === "function" ? serviceUseTag(sc.id) : ""}
       <div class="scenario-card-title">${escHtml(sc.title)}</div>
       <div class="scenario-card-desc">${escHtml(sc.goal || sc.description || "")}</div>
       <div class="scenario-card-meta">

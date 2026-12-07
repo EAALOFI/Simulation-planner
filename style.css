@@ -1881,3 +1881,8 @@ body.dark .mobile-logo { filter: invert(1) brightness(0.88) sepia(0.05); }
 .gap-src-date { font-size: 11px; color: var(--text3); margin-top: 2px; }
 @media (max-width: 900px) { .gap-dash { grid-template-columns: 1fr; } .gap-dash .hbar-row { grid-template-columns: 120px 1fr 80px; } }
 @media print { .gap-dash { display: none; } }
+
+/* Scenario shared with another commissioned service */
+.overlap-tag { display: inline-block; font-size: 10.5px; font-weight: 600; color: var(--purple); background: var(--purple-dim); border-radius: 10px; padding: 2px 8px; margin: 2px 0 4px; white-space: nowrap; }
+.svc-suggest .overlap-tag { margin: 0 0 0 4px; vertical-align: 1px; }
+.svc-use-tag { display: inline-block; font-size: 10.5px; font-weight: 600; color: var(--teal); background: var(--teal-dim); border-radius: 10px; padding: 2px 8px; margin: 2px 0 4px; }
