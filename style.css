@@ -1793,3 +1793,69 @@ body.dark .mobile-logo { filter: invert(1) brightness(0.88) sepia(0.05); }
 .priority-core { background: rgba(13,148,136,.14); color: #0f766e; }
 .priority-wave2 { background: rgba(100,116,139,.15); color: #475569; }
 .svc-wave { font-style: normal; font-size: 10px; color: var(--text3, #64748b); font-weight: 600; }
+
+/* ── Bedside audit mode: drill clock and tap controls ───────── */
+.drill-clock { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; margin-top: 8px; }
+.drill-clock:empty { display: none; }
+.clock-start { background: var(--teal); color: #fff; border: none; border-radius: var(--radius-sm); padding: 10px 18px; font-size: 15px; font-weight: 700; cursor: pointer; font-family: var(--font-body); }
+.clock-start.pulse { animation: clockPulse 1s ease 2; }
+@keyframes clockPulse { 50% { box-shadow: 0 0 0 6px var(--teal-dim); } }
+.clock-time { font-family: var(--font-mono); font-size: 26px; font-weight: 700; color: var(--text2); min-width: 84px; }
+.clock-time.running { color: var(--teal); }
+.clock-hint { font-size: 12px; color: var(--text3); max-width: 420px; line-height: 1.4; }
+.clock-btns { display: inline-flex; gap: 6px; margin-left: auto; }
+.tap-btn { border: 1px solid var(--teal); background: var(--teal-dim); color: var(--teal); font-weight: 700; font-size: 13px; border-radius: var(--radius-sm); padding: 7px 12px; cursor: pointer; font-family: var(--font-body); white-space: nowrap; }
+.tap-btn:active:not(:disabled) { transform: scale(.96); }
+.tap-btn:disabled { opacity: .45; cursor: default; }
+.tap-btn.running { background: var(--amber, #d97706); border-color: var(--amber, #d97706); color: #fff; }
+.tap-btn.rate { background: var(--bg2); }
+.tap-btn.step { min-width: 36px; padding: 7px 0; font-size: 16px; background: var(--bg2); color: var(--text2); border-color: var(--border2); }
+.num-stepper { display: inline-flex; align-items: center; gap: 4px; }
+.num-stepper .audit-num { width: 70px !important; text-align: center; }
+.audit-item-ctl { flex-wrap: wrap; justify-content: flex-end; }
+
+/* Tablets and touch screens: full-screen form, larger targets */
+@media (pointer: coarse), (max-width: 1100px) {
+  #auditModal.modal-overlay { padding: 0 !important; align-items: stretch !important; }
+  #auditModal .modal.large { width: 100vw !important; max-width: 100vw !important; height: 100dvh; max-height: 100dvh !important; border-radius: 0 !important; }
+  #auditModal .ynna button, #auditModal .tap-btn, #auditModal .na-mini, #auditModal .btn-icon { min-height: 44px; }
+  #auditModal .ynna button { min-width: 60px; font-size: 14px; }
+  #auditModal .seg-opts.score button { min-width: 40px; }
+  #auditModal .tap-btn { font-size: 14px; padding: 10px 14px; }
+  #auditModal .tap-btn.step { min-width: 44px; font-size: 20px; }
+  #auditModal .audit-num { min-height: 44px; font-size: 15px; }
+  #auditModal .audit-item { padding: 12px 14px; }
+  #auditModal .audit-item-text { font-size: 15px; }
+  #auditModal .modal-footer button { min-height: 44px; }
+}
+@media (max-width: 900px) {
+  #auditModal .audit-item { grid-template-columns: 1fr; }
+  #auditModal .audit-item-ctl { justify-content: flex-start; }
+}
+
+/* ── Collapsible sidebar groups ─────────────────────────────── */
+.nav-group-head { display: flex; align-items: center; justify-content: space-between; width: 100%; background: none; border: none; cursor: pointer; font-family: var(--font-body); text-align: left; border-radius: var(--radius-sm); }
+.nav-group-head:hover { color: var(--text); }
+.nav-group-title { overflow: hidden; text-overflow: ellipsis; }
+.nav-caret { font-size: 11px; transition: transform .15s ease; }
+.nav-group.closed .nav-caret { transform: rotate(-90deg); }
+.nav-group.closed .nav-group-items { display: none; }
+.nav-group:first-child .nav-section { padding-top: 4px; }
+.sidebar.collapsed .nav-group.closed .nav-group-items { display: block; }
+.sidebar.collapsed .nav-caret { display: none; }
+.sidebar.collapsed .nav-group-head { cursor: default; }
+
+/* Service name picker: list always shows every option */
+.combo { position: relative; display: flex; }
+.combo input { flex: 1; padding-right: 38px !important; }
+.combo-toggle { position: absolute; right: 2px; top: 2px; bottom: 2px; width: 34px; border: none; background: none; color: var(--text3); cursor: pointer; font-size: 14px; }
+.combo-list { display: none; position: absolute; left: 0; right: 0; top: calc(100% + 4px); z-index: 20; background: var(--bg2); border: 1px solid var(--border2); border-radius: var(--radius-sm); box-shadow: 0 8px 24px rgba(0,0,0,.12); max-height: 260px; overflow-y: auto; }
+.combo.open .combo-list { display: block; }
+.combo-list button { display: block; width: 100%; text-align: left; border: none; background: none; padding: 9px 12px; font-size: 13px; color: var(--text); cursor: pointer; font-family: var(--font-body); }
+.combo-list button:hover, .combo-list button.match { background: var(--bg3); }
+.combo-list .combo-head { padding: 6px 12px 2px; font-size: 10px; text-transform: uppercase; letter-spacing: .08em; color: var(--text3); }
+
+/* Rapid taps must not select text or zoom on tablets */
+.nav-group-head, .tap-btn, .clock-start, .ynna button, .na-mini, #auditModal .btn-xs {
+  -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; touch-action: manipulation;
+}

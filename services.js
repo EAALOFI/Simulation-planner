@@ -21,6 +21,7 @@ const PRIO_ORDER = { stopper: 0, critical: 1, high: 2, medium: 3, low: 4 };
 
 // ── Sidebar (services + committees) ───────────────────────────
 function renderModuleNav() {
+  if (!window._navGroupsInit && typeof openNavGroupFor === "function") { window._navGroupsInit = true; openNavGroupFor(currentView); }
   const sv = document.getElementById("navServices");
   if (sv) sv.innerHTML = getServices().map(s => `
     <button class="nav-item nav-sub${currentView === "service" && currentServiceId === s.id ? " active" : ""}" data-view="service" data-id="${escHtml(s.id)}" onclick="showView('service','${escHtml(s.id)}')" title="${escHtml(s.name)}">
@@ -470,11 +471,48 @@ function openServiceModal(id = null) {
   document.getElementById("svcDesc").value = s?.description || "";
   document.getElementById("svcDeleteBtn").style.display = s ? "" : "none";
   document.getElementById("svcSuggestWrap").style.display = s ? "none" : "";
-  document.getElementById("svcName").oninput = s ? null : renderSvcSuggestions;
+  document.getElementById("svcName").oninput = () => { renderSvcNameList(); if (!_editingServiceId) renderSvcSuggestions(); };
+  document.getElementById("svcName").onfocus = () => { document.getElementById("svcNameCombo").classList.remove("open"); };
+  document.getElementById("svcNameCombo").classList.remove("open");
   renderSvcSuggestions();
   document.getElementById("serviceModal").classList.add("open");
   document.getElementById("svcName").focus();
 }
+
+// Service name picker. A native <datalist> only lists options that match the
+// text already typed, so on Edit (name filled in) it showed nothing. This list
+// always shows every common service; typing highlights matches.
+const COMMON_SERVICES = [
+  "Women's & Newborn: OB/GYN, L&D & NICU",
+  "Obstetrics, Gynaecology & Labour and Delivery",
+  "Neonatal Intensive Care Unit (NICU)",
+  "Caesarean Section Operating Room",
+  "Pediatric Inpatient Services",
+  "Cardiac Catheterisation Lab",
+  "Dialysis Unit"
+];
+function renderSvcNameList() {
+  const q = _norm(document.getElementById("svcName").value);
+  const taken = new Set(getServices().filter(x => x.id !== _editingServiceId).map(x => _norm(x.name)));
+  const opts = COMMON_SERVICES.filter(n => !taken.has(_norm(n)));
+  document.getElementById("svcNameList").innerHTML = `<div class="combo-head">Common services</div>` + opts.map(n =>
+    `<button type="button" class="${q && _norm(n).includes(q) ? "match" : ""}" onmousedown="event.preventDefault()" onclick="pickSvcName(${escHtml(JSON.stringify(n))})">${escHtml(n)}</button>`).join("");
+}
+function toggleSvcNameList() {
+  const box = document.getElementById("svcNameCombo");
+  renderSvcNameList();
+  box.classList.toggle("open");
+}
+function pickSvcName(name) {
+  const inp = document.getElementById("svcName");
+  inp.value = name;
+  document.getElementById("svcNameCombo").classList.remove("open");
+  if (!_editingServiceId) renderSvcSuggestions();
+}
+document.addEventListener("click", e => {
+  const box = document.getElementById("svcNameCombo");
+  if (box && !box.contains(e.target)) box.classList.remove("open");
+});
 
 // Suggest library scenarios that look relevant to the service name.
 const SVC_KEYWORDS = [

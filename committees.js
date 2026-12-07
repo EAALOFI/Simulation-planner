@@ -1139,6 +1139,7 @@ function startAuditNow() {
     assessor: loadIdentity()?.name || "", status: "in-progress", responses: {}, itemNotes: {}, actions: [],
     createdAt: now.toISOString(), createdBy: loadIdentity()?.name || null, _new: true
   };
+  _offerAuditRestore(x => x._new && x.committeeId === c.id);
   renderAuditModal();
   document.getElementById("auditModal").classList.add("open");
 }
@@ -1152,6 +1153,7 @@ function openAuditModal(id) {
   _auditDraft.responses = _auditDraft.responses || {};
   _auditDraft.itemNotes = _auditDraft.itemNotes || {};
   _auditDraft.actions = _auditDraft.actions || [];
+  _offerAuditRestore(x => x.id === id && a.status !== "completed" && x._savedLocal > Date.parse(a.updatedAt || a.createdAt || 0));
   renderAuditModal();
   document.getElementById("auditModal").classList.add("open");
 }
@@ -1175,16 +1177,47 @@ function auditItemControl(it, a, locked) {
       `<button class="${v === o ? "on" : ""}" ${dis} onclick="setAuditChoice('${id}', ${escHtml(JSON.stringify(o))}, this)">${escHtml(o)}</button>`).join("")}</div>${naBtn}`;
   }
   if (it.type === "rating") {
-    return `<select class="audit-rating" ${dis} onchange="setAuditValue('${id}', this.value)"><option value="">—</option>${Array.from({ length: it.max - it.min + 1 }, (_, i) => it.min + i)
-      .map(n => `<option${String(n) === v ? " selected" : ""}>${n}</option>`).join("")}</select>${naBtn}`;
+    const opts = Array.from({ length: it.max - it.min + 1 }, (_, i) => String(it.min + i));
+    return `<div class="ynna seg-opts score">${opts.map(o =>
+      `<button class="${v === o ? "on" : ""}" ${dis} onclick="setAuditChoice('${id}', '${o}', this)">${o}</button>`).join("")}</div>${naBtn}`;
   }
   if (it.type === "time" || it.type === "num") {
     const o = itemOutcome(it, v);
-    return `<input type="text" inputmode="${it.type === "time" ? "numeric" : "decimal"}" class="audit-num" placeholder="${it.type === "time" ? "mm:ss" : "value"}"
-        value="${isNA ? "" : escHtml(v ?? "")}" ${dis || (isNA ? "disabled" : "")} oninput="setAuditValue('${id}', this.value)" onblur="normaliseTimeInput(this, '${id}', '${it.type}')">
-      ${it.target ? `<span class="target-pill ${o === "yes" ? "met" : o === "no" ? "missed" : ""}" data-target-for="${id}">${o === "yes" ? "✓ " : o === "no" ? "✗ " : ""}${escHtml(targetLabel(it))}</span>` : ""}${naBtn}`;
+    const w = itemWidget(it);
+    const pill = it.target ? `<span class="target-pill ${o === "yes" ? "met" : o === "no" ? "missed" : ""}" data-target-for="${id}">${o === "yes" ? "✓ " : o === "no" ? "✗ " : ""}${escHtml(targetLabel(it))}</span>` : "";
+    const input = `<input type="text" inputmode="${it.type === "time" ? "numeric" : "decimal"}" class="audit-num" data-val-for="${id}" placeholder="${it.type === "time" ? "m:ss" : "—"}"
+        value="${isNA ? "" : escHtml(v ?? "")}" ${dis || (isNA ? "disabled" : "")} oninput="setAuditValue('${id}', this.value)" onblur="normaliseTimeInput(this, '${id}', '${it.type}')">`;
+    const off = dis || (isNA ? "disabled" : "");
+    let tap = "";
+    if (w === "stamp") {
+      tap = `<button class="tap-btn stamp" ${off} onclick="stampItem('${id}')" title="Capture the drill clock now">${v && !isNA ? "↻ Restamp" : "⏱ Stamp"}</button>`;
+    } else if (w === "stopwatch") {
+      const st = (a.watch || {})[it.id];
+      tap = st ? `<button class="tap-btn running" ${off} onclick="stopwatchTap('${id}')">■ Stop <span data-live-watch="${id}">0:00</span></button>`
+        : `<button class="tap-btn" ${off} onclick="stopwatchTap('${id}')" title="Tap at the start, tap again at the end">▶ ${v && !isNA ? "Re-time" : "Start"}</button>`;
+    } else if (w === "taprate") {
+      tap = `<button class="tap-btn rate" ${off} onclick="tapRate('${id}')" title="Tap once with each compression for about 10 seconds">👆 Tap with compressions <span data-tapcount="${id}"></span></button>`;
+    } else {
+      const step = /%/.test(it.text) ? 5 : 1;
+      tap = `<button class="tap-btn step" ${off} onclick="stepItem('${id}', -${step})">−</button>`;
+      return `<div class="num-stepper">${tap}${input}<button class="tap-btn step" ${off} onclick="stepItem('${id}', ${step})">+</button></div>${pill}${naBtn}`;
+    }
+    return `${tap}${input}${pill}${naBtn}`;
   }
   return `<textarea class="audit-txt" rows="2" ${dis} oninput="_auditDraft.responses['${id}']=this.value">${escHtml(v ?? "")}</textarea>`;
+}
+
+function itemCtlHtml(it, a, locked) {
+  return `${auditItemControl(it, a, locked)}
+    ${it.type !== "text" ? `<button class="btn-icon${(a.itemNotes || {})[it.id] ? " has-comment" : ""}" title="Add a note" ${locked && !(a.itemNotes || {})[it.id] ? "disabled" : ""} onclick="this.closest('.audit-item').classList.toggle('show-note')">💬</button>` : ""}`;
+}
+
+function refreshAuditItem(itemId) {
+  const el = document.querySelector(`.audit-item[data-item="${itemId}"] .audit-item-ctl`);
+  const it = _findItem(itemId);
+  if (el && it) el.innerHTML = itemCtlHtml(it, _auditDraft, _auditDraft.status === "completed");
+  if (it && itemOutcome(it, _auditDraft.responses[itemId]) === "no") el?.closest(".audit-item").classList.add("show-note");
+  updateAuditLiveScore();
 }
 
 function areaCardHtml(c, a) {
@@ -1216,12 +1249,11 @@ function renderAuditModal() {
       <div class="form-group"><label>${a.weekOf ? "Drill date" : "Date"}</label><input type="date" value="${escHtml(a.date)}" ${dis} onchange="_auditDraft.date=this.value; _auditDraft.weekOf=false; renderAuditModal()"></div>
       <div class="form-group"><label>Time</label><input type="time" value="${escHtml(a.time || "")}" ${dis} onchange="_auditDraft.time=this.value"></div>
       <div class="form-group"><label>Unit / area</label><select ${dis} onchange="_auditDraft.unit=this.value; renderAuditModal()">${units.map(u => `<option${u === a.unit ? " selected" : ""}>${escHtml(u)}</option>`).join("")}</select></div>
-      <div class="form-group"><label>Shift</label><input type="text" list="shiftOptions" value="${escHtml(a.shift || "")}" ${dis} oninput="_auditDraft.shift=this.value" placeholder="Day / Evening / Night"></div>
+      <div class="form-group"><label>Shift</label><div class="ynna seg-opts">${["Day", "Evening", "Night"].map(x => `<button class="${a.shift === x ? "on" : ""}" ${dis} onclick="_auditDraft.shift = _auditDraft.shift === '${x}' ? '' : '${x}'; this.parentElement.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.textContent === _auditDraft.shift))">${x}</button>`).join("")}</div></div>
       <div class="form-group"><label>Observer 1 / assessor</label><input type="text" value="${escHtml(a.assessor || "")}" ${dis} oninput="_auditDraft.assessor=this.value"></div>
       <div class="form-group"><label>Observer 2</label><input type="text" value="${escHtml(a.observer2 || "")}" ${dis} oninput="_auditDraft.observer2=this.value"></div>
       ${!locked && !a.snapshot ? `<div class="form-group span2"><label>Checklist</label><select onchange="_auditDraft.templateId=this.value; renderAuditModal()">${(c.templates || []).map(t => `<option value="${escHtml(t.id)}"${t.id === a.templateId ? " selected" : ""}>${escHtml(t.name)}</option>`).join("")}</select></div>` : ""}
     </div>
-    <datalist id="shiftOptions"><option>Day</option><option>Evening</option><option>Night</option><option>Weekend</option></datalist>
     ${areaCardHtml(c, a)}
     ${!locked ? `<div class="audit-quick"><button class="btn-xs" onclick="markAllUnanswered('na')">Mark unanswered as N/A</button></div>` : ""}
     ${(tpl.sections || []).map(sec => `
@@ -1233,9 +1265,7 @@ function renderAuditModal() {
         ${sec.items.map(it => `
           <div class="audit-item${it.critical ? " critical" : ""}${(a.responses || {})[it.id] === "na" ? " is-na" : ""}${it.type === "text" ? " is-text" : ""}" data-item="${escHtml(it.id)}">
             <div class="audit-item-text">${it.critical ? '<span class="crit-tag">critical</span> ' : ""}${escHtml(it.text)}${it.hint ? `<div class="audit-hint">${escHtml(it.hint)}</div>` : ""}</div>
-            <div class="audit-item-ctl">${auditItemControl(it, a, locked)}
-              ${it.type !== "text" ? `<button class="btn-icon${(a.itemNotes || {})[it.id] ? " has-comment" : ""}" title="Add a note" ${locked && !(a.itemNotes || {})[it.id] ? "disabled" : ""} onclick="this.closest('.audit-item').classList.toggle('show-note')">💬</button>` : ""}
-            </div>
+            <div class="audit-item-ctl">${itemCtlHtml(it, a, locked)}</div>
             ${it.type !== "text" ? `<input type="text" class="audit-note" placeholder="Note / observation…" value="${escHtml((a.itemNotes || {})[it.id] || "")}" ${dis} oninput="_auditDraft.itemNotes['${escHtml(it.id)}']=this.value">` : ""}
           </div>`).join("")}
       </div>`).join("")}
@@ -1250,6 +1280,10 @@ function renderAuditModal() {
     <div class="form-group" style="margin-top:16px"><label>Overall notes</label><textarea rows="3" ${dis} oninput="_auditDraft.notes=this.value">${escHtml(a.notes || "")}</textarea></div>`;
   document.getElementById("auditSaveBtn").style.display = locked ? "none" : "";
   document.getElementById("auditCompleteBtn").style.display = locked ? "none" : "";
+  const body = document.getElementById("auditModalBody");
+  body.oninput = () => _persistAuditLocal();
+  body.onclick = () => setTimeout(_persistAuditLocal);
+  renderDrillClock();
   updateAuditLiveScore();
 }
 
@@ -1379,7 +1413,10 @@ function saveAuditForm(complete) {
   }
   delete a._new;
   a.updatedAt = new Date().toISOString();
+  if (a.clock?.startedAt && !a.clock.stoppedAt && complete) a.clock.stoppedAt = Date.now();
+  delete a.watch;
   upsertAudit(a);
+  _clearAuditLocal();
   closeModal("auditModal");
   refreshCurrentView();
   showToast(complete ? "Audit completed." : "Progress saved.", "success");
@@ -1387,12 +1424,157 @@ function saveAuditForm(complete) {
 
 function deleteAuditFromModal() {
   const a = _auditDraft;
-  if (a._new) { closeModal("auditModal"); return; }
+  if (a._new) { _clearAuditLocal(); closeModal("auditModal"); return; }
   if (!confirm(`Delete this ${a.status === "completed" ? "COMPLETED " : ""}audit (${formatDate(a.date)}, ${a.unit || "—"})? This cannot be undone.`)) return;
   deleteAudit(a.id);
+  _clearAuditLocal();
   closeModal("auditModal");
   refreshCurrentView();
   showToast("Audit deleted.", "success");
+}
+
+// ── Bedside mode: drill clock, stamps, stopwatches, tap counters ──
+// Built for an observer holding a tablet: start the clock at time zero, then
+// tap to capture each event. Typing stays available as a fallback.
+let _clockTimer = null, _wakeLock = null;
+const _tapTimes = {};
+
+// Which tap control an item gets, read from its type and wording so existing
+// checklists work without changes.
+function itemWidget(it) {
+  if (it.type === "time") return /interval|duration|how long|\btime to\b/i.test(it.text) ? "stopwatch" : "stamp";
+  if (it.type === "num") {
+    if (/\brate\b/i.test(it.text) && /min/i.test(it.text + " " + (it.hint || ""))) return "taprate";
+    if (/\(seconds\)|\bpause\b/i.test(it.text)) return "stopwatch";
+    return "stepper";
+  }
+  return null;
+}
+
+const clockElapsed = () => {
+  const c = _auditDraft?.clock;
+  if (!c?.startedAt) return null;
+  return Math.max(0, Math.floor(((c.stoppedAt || Date.now()) - c.startedAt) / 1000));
+};
+
+function renderDrillClock() {
+  const bar = document.getElementById("auditClockBar");
+  if (!bar) return;
+  const a = _auditDraft, locked = a.status === "completed", c = a.clock || {};
+  const hasTimeItems = auditTemplate(a).sections.some(s => s.items.some(it => itemWidget(it)));
+  if (!hasTimeItems) { bar.innerHTML = ""; return; }
+  const running = c.startedAt && !c.stoppedAt;
+  bar.innerHTML = !c.startedAt
+    ? (locked ? "" : `<button class="clock-start" onclick="startDrillClock()">▶ Start drill clock</button><span class="clock-hint">Tap at time zero (the moment the collapse can be discovered), then tap ⏱ Stamp as each event happens.</span>`)
+    : `<span class="clock-time${running ? " running" : ""}" id="drillClockTime">${fmtSeconds(clockElapsed())}</span>
+       <span class="clock-hint">${running ? "Drill clock running" : "Clock stopped"}</span>
+       ${locked ? "" : `<span class="clock-btns">
+         ${running ? `<button class="btn-xs" onclick="shiftTimeZero(10)" title="Time zero was earlier than you tapped">−10 s</button><button class="btn-xs" onclick="stopDrillClock()">■ Stop</button>`
+           : `<button class="btn-xs" onclick="resumeDrillClock()">▶ Resume</button>`}
+         <button class="btn-xs" onclick="resetDrillClock()">↺ Reset</button></span>`}`;
+  if (!_clockTimer) _clockTimer = setInterval(tickDrillClock, 250);
+}
+
+function tickDrillClock() {
+  if (!document.getElementById("auditModal").classList.contains("open") || !_auditDraft) {
+    clearInterval(_clockTimer); _clockTimer = null; _releaseWakeLock(); return;
+  }
+  const t = document.getElementById("drillClockTime");
+  if (t) t.textContent = fmtSeconds(clockElapsed());
+  Object.entries(_auditDraft.watch || {}).forEach(([id, st]) => {
+    const el = document.querySelector(`[data-live-watch="${id}"]`);
+    if (el) el.textContent = fmtSeconds(Math.floor((Date.now() - st) / 1000));
+  });
+}
+
+async function _keepAwake() {
+  try { if ("wakeLock" in navigator && !_wakeLock) _wakeLock = await navigator.wakeLock.request("screen"); } catch (e) { /* not supported */ }
+}
+function _releaseWakeLock() { try { _wakeLock?.release(); } catch (e) {} _wakeLock = null; }
+
+function startDrillClock() {
+  const a = _auditDraft, now = new Date();
+  a.clock = { startedAt: now.getTime() };
+  // Running the drill now: record the real date and start time.
+  a.date = localDateStr(now); a.time = now.toTimeString().slice(0, 5); a.weekOf = false;
+  if (a.status === "scheduled") a.status = "in-progress";
+  _keepAwake();
+  renderAuditModal();
+}
+function stopDrillClock() { _auditDraft.clock.stoppedAt = Date.now(); _releaseWakeLock(); renderDrillClock(); _persistAuditLocal(); }
+function resumeDrillClock() { delete _auditDraft.clock.stoppedAt; _keepAwake(); renderDrillClock(); _persistAuditLocal(); }
+function shiftTimeZero(sec) { _auditDraft.clock.startedAt -= sec * 1000; tickDrillClock(); _persistAuditLocal(); showToast(`Time zero moved ${sec} s earlier.`, "success"); }
+function resetDrillClock() {
+  if (!confirm("Reset the drill clock? Times already captured stay as they are.")) return;
+  delete _auditDraft.clock; _releaseWakeLock(); renderDrillClock(); _persistAuditLocal();
+}
+
+function stampItem(itemId) {
+  const c = _auditDraft.clock;
+  if (!c?.startedAt) { showToast("Tap ▶ Start drill clock first.", "error"); document.querySelector(".clock-start")?.classList.add("pulse"); return; }
+  if (c.stoppedAt) { showToast("The clock is stopped. Resume it, or type the time.", "error"); return; }
+  const it = _findItem(itemId);
+  _auditDraft.responses[itemId] = fmtSeconds(clockElapsed());
+  if (it && /drill ended|end of (the )?drill/i.test(it.text)) { c.stoppedAt = Date.now(); _releaseWakeLock(); renderDrillClock(); }
+  refreshAuditItem(itemId);
+  _persistAuditLocal();
+}
+
+function stopwatchTap(itemId) {
+  const w = _auditDraft.watch = _auditDraft.watch || {};
+  const it = _findItem(itemId);
+  if (!w[itemId]) { w[itemId] = Date.now(); refreshAuditItem(itemId); return; }
+  const sec = Math.round((Date.now() - w[itemId]) / 1000);
+  delete w[itemId];
+  _auditDraft.responses[itemId] = it.type === "time" ? fmtSeconds(sec) : String(sec);
+  refreshAuditItem(itemId);
+  _persistAuditLocal();
+}
+
+// Tap once per compression; the rate comes from the average gap between taps.
+function tapRate(itemId) {
+  const now = Date.now();
+  let t = _tapTimes[itemId] || [];
+  if (t.length && now - t[t.length - 1] > 2500) t = [];
+  t.push(now);
+  t = t.slice(-16);
+  _tapTimes[itemId] = t;
+  const label = document.querySelector(`[data-tapcount="${itemId}"]`);
+  if (t.length >= 5) {
+    const rate = Math.round(60000 / ((t[t.length - 1] - t[0]) / (t.length - 1)));
+    _auditDraft.responses[itemId] = String(rate);
+    const inp = document.querySelector(`[data-val-for="${itemId}"]`);
+    if (inp) inp.value = rate;
+    setAuditValue(itemId, String(rate));
+  }
+  if (label) label.textContent = t.length < 5 ? `· ${t.length}` : `· ${t.length} taps`;
+}
+
+function stepItem(itemId, delta) {
+  const cur = parseFloat(_auditDraft.responses[itemId]);
+  const next = Math.max(0, (isNaN(cur) ? 0 : cur) + delta);
+  const inp = document.querySelector(`[data-val-for="${itemId}"]`);
+  if (inp) inp.value = next;
+  setAuditValue(itemId, String(next));
+}
+
+// Local safety copy, so a locked screen or closed tab never loses a drill.
+const AUDIT_LOCAL_KEY = "simtrack_audit_draft";
+function _persistAuditLocal() {
+  if (!_auditDraft || _auditDraft.status === "completed") return;
+  try { localStorage.setItem(AUDIT_LOCAL_KEY, JSON.stringify({ ..._auditDraft, _savedLocal: Date.now() })); } catch (e) {}
+}
+function _clearAuditLocal() { try { localStorage.removeItem(AUDIT_LOCAL_KEY); } catch (e) {} }
+function _offerAuditRestore(matches) {
+  let d = null;
+  try { d = JSON.parse(localStorage.getItem(AUDIT_LOCAL_KEY) || "null"); } catch (e) {}
+  if (!d || !matches(d)) return;
+  const when = new Date(d._savedLocal).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+  if (confirm(`There is unsaved progress on this audit from ${when}${d.unit ? " (" + d.unit + ")" : ""}. Restore it?`)) {
+    delete d._savedLocal;
+    _auditDraft = d;
+    if (d.clock?.startedAt && !d.clock.stoppedAt) _keepAwake();
+  } else _clearAuditLocal();
 }
 
 // ── Area register ─────────────────────────────────────────────

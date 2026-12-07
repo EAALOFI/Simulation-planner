@@ -6,7 +6,7 @@
   <title>SimTrack — Hospital Operational Readiness</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&family=DM+Sans:wght@300;400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=20261207c" />
+  <link rel="stylesheet" href="style.css?v=20261208a" />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@2.47.0/tabler-icons.min.css" />
 </head>
 <body>
@@ -77,34 +77,52 @@
     </div>
 
     <nav class="sidebar-nav">
-      <div class="nav-section">Simulation Programme</div>
-      <button class="nav-item active" data-view="planner" onclick="showView('planner')">
-        <span class="nav-icon">◈</span><span class="nav-label">Simulations Weekly Planner</span>
-      </button>
-      <button class="nav-item" data-view="sessions" onclick="showView('sessions')">
-        <span class="nav-icon">◎</span><span class="nav-label">All Sessions</span>
-      </button>
-      <button class="nav-item" data-view="gaps" onclick="showView('gaps')">
-        <span class="nav-icon">◇</span><span class="nav-label">Gaps Registry</span>
-      </button>
-      <button class="nav-item" data-view="scenarios" onclick="showView('scenarios')">
-        <span class="nav-icon">◉</span><span class="nav-label">Scenario Library</span>
-      </button>
-      <button class="nav-item" data-view="readiness" onclick="showView('readiness')">
-        <span class="nav-icon">◈</span><span class="nav-label">Readiness Report</span>
-      </button>
+      <div class="nav-group" data-group="sim">
+        <button class="nav-section nav-group-head" onclick="toggleNavGroup('sim')" aria-expanded="true" title="Simulation Programme">
+          <span class="nav-group-title">Simulation Programme</span><span class="nav-caret">▾</span>
+        </button>
+        <div class="nav-group-items">
+          <button class="nav-item active" data-view="planner" onclick="showView('planner')">
+            <span class="nav-icon">◈</span><span class="nav-label">Simulations Weekly Planner</span>
+          </button>
+          <button class="nav-item" data-view="sessions" onclick="showView('sessions')">
+            <span class="nav-icon">◎</span><span class="nav-label">All Sessions</span>
+          </button>
+          <button class="nav-item" data-view="gaps" onclick="showView('gaps')">
+            <span class="nav-icon">◇</span><span class="nav-label">Gaps Registry</span>
+          </button>
+          <button class="nav-item" data-view="scenarios" onclick="showView('scenarios')">
+            <span class="nav-icon">◉</span><span class="nav-label">Scenario Library</span>
+          </button>
+          <button class="nav-item" data-view="readiness" onclick="showView('readiness')">
+            <span class="nav-icon">◈</span><span class="nav-label">Readiness Report</span>
+          </button>
+        </div>
+      </div>
 
-      <div class="nav-section">Service Commissioning</div>
-      <button class="nav-item" data-view="services" onclick="showView('services')">
-        <span class="nav-icon"><i class="ti ti-rocket"></i></span><span class="nav-label">All Services</span>
-      </button>
-      <div id="navServices"></div>
+      <div class="nav-group" data-group="svc">
+        <button class="nav-section nav-group-head" onclick="toggleNavGroup('svc')" aria-expanded="true" title="Service Commissioning">
+          <span class="nav-group-title">Service Commissioning</span><span class="nav-caret">▾</span>
+        </button>
+        <div class="nav-group-items">
+          <button class="nav-item" data-view="services" onclick="showView('services')">
+            <span class="nav-icon"><i class="ti ti-rocket"></i></span><span class="nav-label">All Services</span>
+          </button>
+          <div id="navServices"></div>
+        </div>
+      </div>
 
-      <div class="nav-section">Quality Committees</div>
-      <button class="nav-item" data-view="committees" onclick="showView('committees')">
-        <span class="nav-icon"><i class="ti ti-clipboard-check"></i></span><span class="nav-label">All Committees</span>
-      </button>
-      <div id="navCommittees"></div>
+      <div class="nav-group" data-group="qc">
+        <button class="nav-section nav-group-head" onclick="toggleNavGroup('qc')" aria-expanded="true" title="Quality Committees">
+          <span class="nav-group-title">Quality Committees</span><span class="nav-caret">▾</span>
+        </button>
+        <div class="nav-group-items">
+          <button class="nav-item" data-view="committees" onclick="showView('committees')">
+            <span class="nav-icon"><i class="ti ti-clipboard-check"></i></span><span class="nav-label">All Committees</span>
+          </button>
+          <div id="navCommittees"></div>
+        </div>
+      </div>
     </nav>
 
     <div class="sidebar-footer">
@@ -496,15 +514,11 @@
         <div class="form-grid">
           <div class="form-group span2">
             <label>Service name <span style="color:var(--red)">*</span></label>
-            <input type="text" id="svcName" list="svcNameSuggestions" placeholder="e.g. Obstetrics, Gynaecology &amp; Labour and Delivery" />
-            <datalist id="svcNameSuggestions">
-              <option value="Obstetrics, Gynaecology &amp; Labour and Delivery"></option>
-              <option value="Neonatal Intensive Care Unit (NICU)"></option>
-              <option value="Caesarean Section Operating Room"></option>
-              <option value="Pediatric Inpatient Services"></option>
-              <option value="Cardiac Catheterisation Lab"></option>
-              <option value="Dialysis Unit"></option>
-            </datalist>
+            <div class="combo" id="svcNameCombo">
+              <input type="text" id="svcName" autocomplete="off" placeholder="Type a name, or pick a common service ▾" />
+              <button type="button" class="combo-toggle" onclick="toggleSvcNameList()" aria-label="Show common services">▾</button>
+              <div class="combo-list" id="svcNameList"></div>
+            </div>
           </div>
           <div class="form-group">
             <label>Short code <span class="form-hint">shown on tags</span></label>
@@ -723,6 +737,7 @@
         <div>
           <h2 class="modal-title" id="auditModalTitle">Audit</h2>
           <div class="audit-live-score" id="auditLiveScore"></div>
+          <div class="drill-clock" id="auditClockBar"></div>
         </div>
         <button class="modal-close" onclick="closeModal('auditModal')">✕</button>
       </div>
@@ -804,10 +819,10 @@
 
   <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-firestore-compat.js"></script>
-  <script src="data.js?v=20261207c"></script>
-  <script src="scenarios-womens-newborn.js?v=20261207c"></script>
-  <script src="app.js?v=20261207c"></script>
-  <script src="services.js?v=20261207c"></script>
-  <script src="committees.js?v=20261207c"></script>
+  <script src="data.js?v=20261208a"></script>
+  <script src="scenarios-womens-newborn.js?v=20261208a"></script>
+  <script src="app.js?v=20261208a"></script>
+  <script src="services.js?v=20261208a"></script>
+  <script src="committees.js?v=20261208a"></script>
 </body>
 </html>

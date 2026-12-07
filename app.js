@@ -222,6 +222,28 @@ async function bootApp() {
   renderIdentityBadge();
 }
 
+// ── Sidebar groups ────────────────────────────────────────────
+// Each sidebar section folds under its title, accordion style: the section
+// holding the open page is expanded; tap another title to peek inside it.
+const NAV_GROUP_OF = { planner: "sim", sessions: "sim", gaps: "sim", scenarios: "sim", readiness: "sim",
+  services: "svc", service: "svc", committees: "qc", committee: "qc" };
+function applyNavGroups(open) {
+  document.querySelectorAll(".nav-group").forEach(g => {
+    const isOpen = open.includes(g.dataset.group);
+    g.classList.toggle("closed", !isOpen);
+    g.querySelector(".nav-group-head")?.setAttribute("aria-expanded", isOpen);
+  });
+}
+function toggleNavGroup(key) {
+  if (document.querySelector(".sidebar")?.classList.contains("collapsed")) return; // icons-only sidebar shows everything
+  const g = document.querySelector(`.nav-group[data-group="${key}"]`);
+  const open = [...document.querySelectorAll(".nav-group:not(.closed)")].map(x => x.dataset.group);
+  applyNavGroups(g.classList.contains("closed") ? [...open, key] : open.filter(k => k !== key));
+}
+function openNavGroupFor(view) {
+  applyNavGroups([NAV_GROUP_OF[view] || "sim"]);
+}
+
 // ── Views ─────────────────────────────────────────────────────
 function showView(view, id) {
   document.querySelectorAll(".view").forEach(v => v.classList.remove("active"));
@@ -231,6 +253,7 @@ function showView(view, id) {
   const navEl = document.querySelector(navSel);
   if (navEl) navEl.classList.add("active");
   currentView = view;
+  openNavGroupFor(view);
   window.scrollTo(0, 0);
 
   if (view === "services") renderServicesOverview();
