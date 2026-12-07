@@ -178,7 +178,7 @@ function renderServiceView() {
   if (serviceTab === "overview") body.innerHTML = svcOverviewHtml(svc);
   else if (serviceTab === "scenarios") body.innerHTML = svcScenariosHtml(svc);
   else if (serviceTab === "sessions") body.innerHTML = svcSessionsHtml(svc);
-  else if (serviceTab === "gaps") body.innerHTML = svcGapsHtml(svc);
+  else if (serviceTab === "gaps") { body.innerHTML = svcGapsHtml(svc); setGapScope(svc.id); renderGapsRegistry(); }
   else body.innerHTML = svcReportHtml(svc);
 }
 
@@ -271,35 +271,24 @@ function svcSessionsHtml(svc) {
     }).join("") : `<div class="empty-state">No sessions yet for this service.</div>`}</div>`;
 }
 
+// The service's Gaps tab is the full registry, scoped to this service.
 function svcGapsHtml(svc) {
-  const d = serviceData(svc.id);
-  const list = d.gaps.slice().sort((a, b) => (OPEN(b) - OPEN(a)) || ((PRIO_ORDER[a.priority] ?? 9) - (PRIO_ORDER[b.priority] ?? 9)));
   return `
-    <div class="tab-actions">
-      <p class="view-sub" style="margin:0">${d.open.length} open · ${d.resolved.length} resolved. Edit details and comments in the full registry.</p>
-      <div style="display:flex;gap:8px">
-        <button class="btn-ghost" onclick="gapFilterProgramme='${escHtml(svc.id)}'; showView('gaps')">Open in Gaps Registry →</button>
-        <button class="btn-primary" onclick="openAddGapModal('${escHtml(svc.id)}')">+ Add Gap</button>
+    <div id="svcGapsRoot">
+      <div class="tab-actions">
+        <p class="view-sub" style="margin:0">Gaps captured in this service's sessions, plus any logged against it directly.</p>
+        <div style="display:flex;gap:8px">
+          <button class="btn-ghost" onclick="exportServiceGapsCsv('${escHtml(svc.id)}')">⬇ CSV</button>
+          <button class="btn-primary" onclick="openAddGapModal('${escHtml(svc.id)}')">+ Add Gap</button>
+        </div>
       </div>
-    </div>
-    <div class="gaps-table-wrap"><table class="gaps-table"><thead><tr><th>Gap ID</th><th>Description</th><th>Category</th><th>Scenario / Session</th><th>Priority</th><th>Status</th></tr></thead><tbody>
-      ${list.length ? list.map(g => {
-        const sess = g.sessionId ? getSessionById(g.sessionId) : null;
-        const sc = getScenarioById(g.scenarioId || sess?.scenarioId);
-        const color = g.status === "resolved" ? "var(--green)" : g.status === "in-progress" ? "var(--amber)" : "var(--red)";
-        return `<tr class="${g.status === "resolved" ? "gap-row-resolved" : ""}">
-          <td style="font-family:var(--font-mono);font-size:11px">${escHtml(g.id)}</td>
-          <td class="gap-desc">${escHtml(g.description)}${g.comment ? `<div class="gap-comment-preview">💬 ${escHtml(g.comment)}</div>` : ""}</td>
-          <td style="font-size:12px;color:var(--text3)">${escHtml(g.category || "—")}</td>
-          <td style="font-size:12px;color:var(--text3)">${escHtml(sc?.title || "—")}${g.sessionId ? `<br><span style="font-family:var(--font-mono)">${escHtml(g.sessionId)}</span>` : ""}</td>
-          <td><span class="badge badge-${escHtml(g.priority)}">${escHtml(g.priority || "—")}</span></td>
-          <td><select onchange="updateGap('${escHtml(g.id)}', {status:this.value}); renderServiceView()" style="background:var(--bg3);border:1px solid var(--border);color:${color};border-radius:4px;padding:4px 8px;font-size:12px;width:auto">
-            <option value="open"${g.status === "open" ? " selected" : ""}>Open</option>
-            <option value="in-progress"${g.status === "in-progress" ? " selected" : ""}>In Progress</option>
-            <option value="resolved"${g.status === "resolved" ? " selected" : ""}>Resolved</option></select></td>
-        </tr>`;
-      }).join("") : `<tr><td colspan="6" class="empty-state">No gaps captured for this service yet.</td></tr>`}
-    </tbody></table></div>`;
+      <div class="gaps-summary js-gaps-summary"></div>
+      <div class="js-gaps-dash"></div>
+      <div class="js-gap-filterbar"></div>
+      <div class="gaps-table-wrap"><table class="gaps-table"><thead><tr>
+        <th>Description</th><th>Workstream</th><th>Source</th><th>Priority</th><th>Status</th><th>Actions</th>
+      </tr></thead><tbody class="js-gaps-tbody"></tbody></table></div>
+    </div>`;
 }
 
 // ── Dedicated readiness report (printable) ────────────────────
@@ -382,7 +371,7 @@ function svcReportHtml(svc) {
           <thead><tr><th>Priority</th><th>Gap</th><th>Workstream</th><th>Scenario</th><th>Status</th><th>Update</th></tr></thead>
           <tbody>${openSorted.length ? openSorted.map(g => `<tr>
             <td><span class="badge badge-${escHtml(g.priority)}">${escHtml(g.priority)}</span></td>
-            <td style="color:var(--text)">${escHtml(g.description)}<div class="report-id">${escHtml(g.id)}</div></td>
+            <td style="color:var(--text)">${escHtml(g.description)}</td>
             <td>${escHtml(g.category || "—")}</td>
             <td>${escHtml(scTitle(g))}</td>
             <td><span class="badge badge-${escHtml(g.status)}">${escHtml(g.status)}</span></td>

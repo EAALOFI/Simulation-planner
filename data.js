@@ -1948,7 +1948,8 @@ function saveGaps(g) { saveData(KEYS.gaps, g); }
 
 function addGap(gap) {
   const gaps = getGaps();
-  gap.id = "GAP-" + String(Date.now()).slice(-6);
+  const used = new Set(gaps.map(g => g.id));
+  do { gap.id = "GAP-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); } while (used.has(gap.id));
   gaps.push(gap);
   saveGaps(gaps);
   return gap;

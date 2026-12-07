@@ -263,7 +263,7 @@ function showView(view, id) {
 
   if (view === "planner") renderWeekPlanner();
   if (view === "sessions") renderSessionsList();
-  if (view === "gaps") renderGapsRegistry();
+  if (view === "gaps") { setGapScope(null); renderGapsRegistry(); }
   if (view === "scenarios") renderScenarioCards();
   if (view === "readiness") renderReadinessReport();
 }
@@ -532,7 +532,7 @@ function changePreGapStatus(gapId, newStatus, scenarioId) {
 
   // 3. Sync the registry row's select + row styling directly
   // (safe to query by data-gap-id here — change originates from pre-gap panel, not the registry select)
-  const regRow = document.querySelector(`#gapsTableBody tr[data-gap-id="${gapId}"]`);
+  const regRow = _gq(`.js-gaps-tbody tr[data-gap-id="${gapId}"]`);
   if (regRow) {
     const statusSel = regRow.querySelectorAll('select')[1];
     if (statusSel) {
@@ -548,21 +548,14 @@ function changePreGapStatus(gapId, newStatus, scenarioId) {
 }
 
 function _syncRegistryGapRow(gapId, newStatus) {
-  // Update the summary stats strip only — never touch select elements via DOM query
-  const summaryEl = document.getElementById("gapsSummary");
-  if (!summaryEl) return;
-  const gaps = getGaps();
-  const open       = gaps.filter(g => g.status === "open").length;
-  const inProgress = gaps.filter(g => g.status === "in-progress").length;
-  const resolved   = gaps.filter(g => g.status === "resolved").length;
-  const stoppers   = gaps.filter(g => g.priority === "stopper").length;
-  summaryEl.innerHTML = `
-    <div class="gap-stat"><div class="gap-stat-num">${gaps.length}</div><div class="gap-stat-label">Total Gaps</div></div>
-    <div class="gap-stat"><div class="gap-stat-num" style="color:var(--red)">${open}</div><div class="gap-stat-label">Open</div></div>
-    <div class="gap-stat"><div class="gap-stat-num" style="color:var(--amber)">${inProgress}</div><div class="gap-stat-label">In Progress</div></div>
-    <div class="gap-stat"><div class="gap-stat-num" style="color:var(--green)">${resolved}</div><div class="gap-stat-label">Resolved</div></div>
-    <div class="gap-stat"><div class="gap-stat-num" style="color:var(--red)">${stoppers}</div><div class="gap-stat-label">Stoppers</div></div>
-  `;
+  // Refresh the summary and dashboard only — never touch select elements via DOM query
+  const root = gapRoot();
+  if (!root) return;
+  const gaps = gapsInScope();
+  const summaryEl = root.querySelector(".js-gaps-summary");
+  if (summaryEl) summaryEl.innerHTML = gapSummaryHtml(gaps);
+  const dashEl = root.querySelector(".js-gaps-dash");
+  if (dashEl) dashEl.innerHTML = gapDashHtml(gaps);
   // If any filter is active, re-render the table so the changed row is hidden/shown correctly
   const hasActiveFilter = gapFilterStatus !== "all" || gapFilterPriority !== "all" || gapFilterCategory !== "all";
   if (hasActiveFilter) renderGapsRegistry();
@@ -839,36 +832,117 @@ function editCurrentDetail() {
 }
 
 // ── Gaps Registry ─────────────────────────────────────────────
-function renderGapsRegistry() {
-  const allGaps = getGaps();
-  const open = allGaps.filter(g => g.status === "open").length;
-  const inProgress = allGaps.filter(g => g.status === "in-progress").length;
-  const resolved = allGaps.filter(g => g.status === "resolved").length;
-  const stoppers = allGaps.filter(g => g.priority === "stopper").length;
+// ── Gaps registry (shared) ────────────────────────────────────
+// One registry component, rendered either as the master registry (all gaps)
+// or inside a commissioned service (that service's gaps only). Same summary,
+// workstream dashboard, filters, inline edit, status and comments in both.
+let gapScopeSvc = null; // null = master registry; otherwise a service id
 
-  document.getElementById("gapsSummary").innerHTML = `
-    <div class="gap-stat"><div class="gap-stat-num">${allGaps.length}</div><div class="gap-stat-label">Total Gaps</div></div>
+function gapRoot() {
+  return gapScopeSvc ? document.getElementById("svcGapsRoot") : document.getElementById("view-gaps");
+}
+const _gq = sel => gapRoot()?.querySelector(sel) || null;
+
+function gapsInScope() {
+  const all = getGaps();
+  return gapScopeSvc ? all.filter(g => gapServiceId(g) === gapScopeSvc) : all;
+}
+
+// Switch between master and service registry; filters reset so nothing is
+// hidden by a filter set in the other place.
+function setGapScope(serviceId) {
+  const next = serviceId || null;
+  if (next !== gapScopeSvc) {
+    gapFilterStatus = "all"; gapFilterPriority = "all"; gapFilterCategory = "all"; gapSortBy = "default";
+    if (next) gapFilterProgramme = "all";
+  }
+  gapScopeSvc = next;
+}
+
+function gapSummaryHtml(gaps) {
+  const open = gaps.filter(g => g.status === "open").length;
+  const inProgress = gaps.filter(g => g.status === "in-progress").length;
+  const resolved = gaps.filter(g => g.status === "resolved").length;
+  const stoppers = gaps.filter(g => g.priority === "stopper" && g.status !== "resolved").length;
+  const major = gaps.filter(g => (g.priority === "critical" || g.priority === "high") && g.status !== "resolved").length;
+  const pct = gaps.length ? Math.round(resolved / gaps.length * 100) : null;
+  return `
+    <div class="gap-stat"><div class="gap-stat-num">${gaps.length}</div><div class="gap-stat-label">Total Gaps</div></div>
     <div class="gap-stat"><div class="gap-stat-num" style="color:var(--red)">${open}</div><div class="gap-stat-label">Open</div></div>
     <div class="gap-stat"><div class="gap-stat-num" style="color:var(--amber)">${inProgress}</div><div class="gap-stat-label">In Progress</div></div>
-    <div class="gap-stat"><div class="gap-stat-num" style="color:var(--green)">${resolved}</div><div class="gap-stat-label">Resolved</div></div>
-    <div class="gap-stat"><div class="gap-stat-num" style="color:var(--red)">${stoppers}</div><div class="gap-stat-label">Stoppers</div></div>
-  `;
+    <div class="gap-stat"><div class="gap-stat-num" style="color:var(--green)">${resolved}</div><div class="gap-stat-label">Resolved${pct !== null ? ` · ${pct}%` : ""}</div></div>
+    <div class="gap-stat"><div class="gap-stat-num" style="color:var(--red)">${stoppers}</div><div class="gap-stat-label">Open Stoppers</div></div>
+    <div class="gap-stat"><div class="gap-stat-num" style="color:var(--amber)">${major}</div><div class="gap-stat-label">Open Critical / High</div></div>`;
+}
+
+// Dashboard: open gaps per workstream (one hue, sorted), plus resolution
+// progress and open gaps by priority.
+function gapDashHtml(gaps) {
+  if (!gaps.length) return "";
+  const byWs = {};
+  gaps.forEach(g => {
+    const k = g.category || "General / Other";
+    const r = byWs[k] = byWs[k] || { total: 0, open: 0, stopper: 0, major: 0 };
+    r.total++;
+    if (g.status !== "resolved") { r.open++; if (g.priority === "stopper") r.stopper++; else if (g.priority === "critical" || g.priority === "high") r.major++; }
+  });
+  const rows = Object.entries(byWs).sort((a, b) => b[1].open - a[1].open || b[1].total - a[1].total);
+  const max = Math.max(1, ...rows.map(([, r]) => r.open));
+  const resolved = gaps.filter(g => g.status === "resolved").length;
+  const pct = Math.round(resolved / gaps.length * 100);
+  const openG = gaps.filter(g => g.status !== "resolved");
+  const prio = [["stopper", "Stopper"], ["critical", "Critical"], ["high", "High"], ["medium", "Medium"], ["low", "Low"]]
+    .map(([k, l]) => [k, l, openG.filter(g => g.priority === k).length]);
+  return `
+    <div class="gap-dash">
+      <div class="gap-dash-card">
+        <h3>Open gaps by workstream</h3>
+        <div class="hbars">${rows.map(([k, r]) => `
+          <div class="hbar-row ws-row" data-tip="${escHtml(k)}: ${r.open} open of ${r.total}${r.stopper ? ` · ${r.stopper} stopper` : ""}${r.major ? ` · ${r.major} critical/high` : ""}" onclick="setGapFilter('category', ${escHtml(JSON.stringify(k))})">
+            <div class="hbar-label" title="${escHtml(k)}">${escHtml(k)}</div>
+            <div class="hbar-track"><div class="hbar-fill" style="width:${r.open ? Math.max(r.open / max * 100, 3) : 0}%"></div></div>
+            <div class="hbar-val">${r.open}<span class="ws-of">/${r.total}</span>${r.stopper ? ` <span class="ws-stop" title="Open stoppers">⛔ ${r.stopper}</span>` : ""}</div>
+          </div>`).join("")}</div>
+        <p class="gap-dash-foot">Bars show open gaps; the small number is all gaps in the workstream. Tap a workstream to filter the list.</p>
+      </div>
+      <div class="gap-dash-card">
+        <h3>Resolution</h3>
+        <div class="res-big">${pct}%</div>
+        <div class="res-sub">${resolved} of ${gaps.length} gaps resolved</div>
+        <div class="res-track"><div class="res-fill" style="width:${pct}%"></div></div>
+        <h3 style="margin-top:18px">Open by priority</h3>
+        <div class="prio-list">${prio.map(([k, l, n]) => `
+          <button class="prio-item${n ? "" : " zero"}" onclick="setGapFilter('status','all'); setGapFilter('priority','${k}')">
+            <span class="badge badge-${k}">${l}</span><b>${n}</b></button>`).join("")}</div>
+      </div>
+    </div>`;
+}
+
+function renderGapsRegistry() {
+  const root = gapRoot();
+  if (!root) return;
+  const allGaps = gapsInScope();
+  const summaryEl = root.querySelector(".js-gaps-summary");
+  if (summaryEl) summaryEl.innerHTML = gapSummaryHtml(allGaps);
+  const dashEl = root.querySelector(".js-gaps-dash");
+  if (dashEl) dashEl.innerHTML = gapDashHtml(allGaps);
 
   populateGapScenarioSelect();
   _renderGapFilterBar();
 
   const gaps = _applyGapFiltersAndSort(allGaps.filter(g => {
-    if (gapFilterProgramme === "all") return true;
+    if (gapScopeSvc || gapFilterProgramme === "all") return true;
     const sid = gapServiceId(g);
     return gapFilterProgramme === "general" ? !sid : sid === gapFilterProgramme;
   }));
-  const tbody = document.getElementById("gapsTableBody");
+  const tbody = root.querySelector(".js-gaps-tbody");
+  const COLS = 6;
   if (allGaps.length === 0) {
-    tbody.innerHTML = '<tr><td colspan="7" class="empty-state">No gaps logged yet.</td></tr>';
+    tbody.innerHTML = `<tr><td colspan="${COLS}" class="empty-state">${gapScopeSvc ? "No gaps captured for this service yet." : "No gaps logged yet."}</td></tr>`;
     return;
   }
   if (gaps.length === 0) {
-    tbody.innerHTML = '<tr><td colspan="7" class="empty-state" style="color:var(--text3)">No gaps match the current filters.</td></tr>';
+    tbody.innerHTML = `<tr><td colspan="${COLS}" class="empty-state" style="color:var(--text3)">No gaps match the current filters.</td></tr>`;
     return;
   }
   tbody.innerHTML = "";
@@ -878,15 +952,19 @@ function renderGapsRegistry() {
     if (g.status === "resolved") tr.classList.add("gap-row-resolved");
     const statusColor = g.status === "resolved" ? "var(--green)" : g.status === "in-progress" ? "var(--amber)" : "var(--red)";
     const hasComment = !!(g.comment && g.comment.trim());
+    const sess = g.sessionId ? getSessionById(g.sessionId) : null;
+    const scTitle = getScenarioById(g.scenarioId || sess?.scenarioId)?.title || "";
+    const source = sess
+      ? `${escHtml(scTitle || "Session")}<div class="gap-src-date">${formatDate(sess.date)}</div>`
+      : scTitle ? `<span style="font-style:italic">${escHtml(scTitle)}</span>` : "—";
     tr.innerHTML = `
-      <td><span class="badge badge-${g.priority || "medium"}" style="font-size:10px">${g.id}</span></td>
       <td class="gap-desc">
         ${escHtml(g.description)}
-        <div class="gap-logged-by">by ${escHtml(g.loggedBy || "—")}</div>
+        <div class="gap-logged-by">by ${escHtml(g.loggedBy || "—")}${g.date ? " · " + formatDate(g.date) : ""}</div>
         ${hasComment ? `<div class="gap-comment-preview">💬 ${escHtml(g.comment)}</div>` : ""}
       </td>
       <td style="font-size:12px;color:var(--text3)">${escHtml(g.category || "—")}</td>
-      <td style="font-size:12px;color:var(--text3);font-family:var(--font-mono)">${gapServiceId(g) ? serviceChip(gapServiceId(g)) + "<br>" : ""}${g.sessionId ? escHtml(g.sessionId) : g.scenarioId ? `<span title="${escHtml(getScenarioById(g.scenarioId)?.title || g.scenarioId)}" style="font-family:var(--font-sans);font-style:italic">${escHtml(getScenarioById(g.scenarioId)?.title || g.scenarioId)}</span>` : "—"}</td>
+      <td style="font-size:12px;color:var(--text3)">${!gapScopeSvc && gapServiceId(g) ? serviceChip(gapServiceId(g)) + "<br>" : ""}${source}</td>
       <td><span class="badge badge-${g.priority}">${escHtml(g.priority || "—")}</span></td>
       <td>
         <select onchange="onRegistryStatusChange(this, '${g.id}')"
@@ -898,34 +976,40 @@ function renderGapsRegistry() {
       </td>
       <td style="white-space:nowrap">
         <button class="btn-icon" onclick="toggleGapEdit('${g.id}')" title="Edit gap">✎</button>
-        <button class="btn-icon${hasComment ? " has-comment" : ""}" onclick="toggleGapComment('${g.id}')" title="${hasComment ? "Edit comment" : "Add comment"}">💬</button>
-        <button class="btn-icon danger" onclick="deleteGap('${g.id}'); renderGapsRegistry()" title="Delete">✕</button>
+        <button class="btn-icon gap-comment-btn${hasComment ? " has-comment" : ""}" onclick="toggleGapComment('${g.id}')" title="${hasComment ? "Edit comment" : "Add comment"}">💬</button>
+        <button class="btn-icon danger" onclick="if (confirm('Delete this gap? This cannot be undone.')) { deleteGap('${g.id}'); refreshCurrentView(); }" title="Delete">✕</button>
       </td>
     `;
-    // Edit editor row (hidden by default) — edits description, category, priority
+    // Edit editor row (hidden by default) — description, workstream, priority, programme
     const editRow = document.createElement("tr");
     editRow.className = "gap-edit-row";
     editRow.dataset.editFor = g.id;
     editRow.style.display = "none";
+    const services = getServices();
     editRow.innerHTML = `
-      <td colspan="7" class="gap-edit-cell">
+      <td colspan="${COLS}" class="gap-edit-cell">
         <div class="gap-edit-editor">
           <label class="gap-edit-label">Description</label>
           <textarea class="gap-edit-desc" rows="2">${escHtml(g.description || "")}</textarea>
           <div class="gap-edit-fields">
             <div class="gap-edit-field">
-              <label class="gap-edit-label">Category</label>
+              <label class="gap-edit-label">Workstream</label>
               <select class="gap-edit-category">${workstreamOptions(g.category || "")}</select>
             </div>
             <div class="gap-edit-field">
               <label class="gap-edit-label">Priority</label>
               <select class="gap-edit-priority">
-                <option value="stopper"${g.priority==="stopper"?" selected":""}>Stopper</option>
-                <option value="high"${g.priority==="high"?" selected":""}>High</option>
-                <option value="medium"${g.priority==="medium"?" selected":""}>Medium</option>
-                <option value="low"${g.priority==="low"?" selected":""}>Low</option>
+                ${[["stopper","Stopper"],["critical","Critical"],["high","High"],["medium","Medium"],["low","Low"]].map(([v, l]) => `<option value="${v}"${g.priority===v?" selected":""}>${l}</option>`).join("")}
               </select>
             </div>
+            ${services.length && !(g.sessionId && getSessionById(g.sessionId)?.serviceId) ? `
+            <div class="gap-edit-field">
+              <label class="gap-edit-label">Programme</label>
+              <select class="gap-edit-service">
+                <option value="">Hospital-wide</option>
+                ${services.map(sv => `<option value="${escHtml(sv.id)}"${gapServiceId(g) === sv.id ? " selected" : ""}>${escHtml(sv.name)}</option>`).join("")}
+              </select>
+            </div>` : ""}
           </div>
           <div class="gap-edit-actions">
             <button class="btn-secondary" onclick="saveGapEdit('${g.id}')">Save changes</button>
@@ -934,13 +1018,12 @@ function renderGapsRegistry() {
         </div>
       </td>
     `;
-    // Comment editor row (hidden by default)
     const commentRow = document.createElement("tr");
     commentRow.className = "gap-comment-row";
     commentRow.dataset.commentFor = g.id;
     commentRow.style.display = "none";
     commentRow.innerHTML = `
-      <td colspan="7" class="gap-comment-cell">
+      <td colspan="${COLS}" class="gap-comment-cell">
         <div class="gap-comment-editor">
           <textarea class="gap-comment-input" placeholder="Add a comment — resolution details, root cause, follow-up action…" rows="2">${escHtml(g.comment || "")}</textarea>
           <div class="gap-comment-actions">
@@ -958,11 +1041,11 @@ function renderGapsRegistry() {
 
 // Show/hide the inline edit editor for a gap. Closes the comment editor if open.
 function toggleGapEdit(gapId) {
-  const editRow = document.querySelector(`.gap-edit-row[data-edit-for="${gapId}"]`);
+  const editRow = _gq(`.gap-edit-row[data-edit-for="${gapId}"]`);
   if (!editRow) return;
   const isOpen = editRow.style.display !== "none";
   // Close any other open editors first to avoid confusion
-  document.querySelectorAll(".gap-edit-row, .gap-comment-row").forEach(r => { r.style.display = "none"; });
+  gapRoot().querySelectorAll(".gap-edit-row, .gap-comment-row").forEach(r => { r.style.display = "none"; });
   if (!isOpen) {
     editRow.style.display = "table-row";
     const ta = editRow.querySelector(".gap-edit-desc");
@@ -973,15 +1056,18 @@ function toggleGapEdit(gapId) {
 // Save edits to description, category, priority. Full re-render from the data
 // store keeps everything in sync — no risk of stale/wrong-row DOM state.
 function saveGapEdit(gapId) {
-  const editRow = document.querySelector(`.gap-edit-row[data-edit-for="${gapId}"]`);
+  const editRow = _gq(`.gap-edit-row[data-edit-for="${gapId}"]`);
   if (!editRow) return;
   const description = editRow.querySelector(".gap-edit-desc").value.trim();
   const category = editRow.querySelector(".gap-edit-category").value;
   const priority = editRow.querySelector(".gap-edit-priority").value;
   if (!description) { showToast("Description can't be empty.", "error"); return; }
 
-  updateGap(gapId, { description, category, priority });
-  renderGapsRegistry();          // rebuild table from source of truth (sync-safe)
+  const changes = { description, category, priority };
+  const svcSel = editRow.querySelector(".gap-edit-service");
+  if (svcSel) changes.serviceId = svcSel.value || null;
+  updateGap(gapId, changes);
+  refreshCurrentView();          // rebuild from source of truth (sync-safe)
   syncPreGapsIfOpen();           // reflect changes in the pre-gaps panel if open
   showToast("Gap updated.", "success");
 }
@@ -1003,11 +1089,11 @@ function onRegistryStatusChange(selectEl, gapId) {
 }
 
 function toggleGapComment(gapId) {
-  const commentRow = document.querySelector(`.gap-comment-row[data-comment-for="${gapId}"]`);
+  const commentRow = _gq(`.gap-comment-row[data-comment-for="${gapId}"]`);
   if (!commentRow) return;
   const isOpen = commentRow.style.display !== "none";
   // Close any other open editors first (one editor open at a time)
-  document.querySelectorAll(".gap-edit-row, .gap-comment-row").forEach(r => { r.style.display = "none"; });
+  gapRoot().querySelectorAll(".gap-edit-row, .gap-comment-row").forEach(r => { r.style.display = "none"; });
   if (!isOpen) {
     commentRow.style.display = "table-row";
     commentRow.querySelector("textarea").focus();
@@ -1015,16 +1101,16 @@ function toggleGapComment(gapId) {
 }
 
 function saveGapComment(gapId) {
-  const commentRow = document.querySelector(`.gap-comment-row[data-comment-for="${gapId}"]`);
+  const commentRow = _gq(`.gap-comment-row[data-comment-for="${gapId}"]`);
   if (!commentRow) return;
   const text = commentRow.querySelector("textarea").value.trim();
   updateGap(gapId, { comment: text });
   commentRow.style.display = "none";
   // Refresh the preview in the description cell
-  const mainRow = document.querySelector(`#gapsTableBody tr[data-gap-id="${gapId}"]`);
+  const mainRow = _gq(`.js-gaps-tbody tr[data-gap-id="${gapId}"]`);
   if (mainRow) {
     let preview = mainRow.querySelector(".gap-comment-preview");
-    const commentBtn = mainRow.querySelector(".btn-icon:not(.danger)");
+    const commentBtn = mainRow.querySelector(".gap-comment-btn");
     if (text) {
       if (!preview) {
         preview = document.createElement("div");
@@ -1085,7 +1171,7 @@ function runBulkImport() {
   if (!confirm(`This will import ${(data.sessions||[]).length} sessions and ${(data.gaps||[]).length} gaps, and re-number all existing sessions. This cannot be undone. Proceed?`)) return;
   const result = bulkImport(data);
   closeModal("importModal");
-  renderGapsRegistry();
+  refreshCurrentView();
   renderWeekPlanner();
   showToast(`Imported ${result.sessionsImported} sessions and ${result.gapsImported} gaps successfully.`, "success");
 }
@@ -1095,7 +1181,7 @@ function openAddGapModal(serviceId = "") {
   const svcSel = document.getElementById("gapService");
   svcSel.innerHTML = `<option value="">Hospital-wide simulation programme</option>` +
     getServices().map(sv => `<option value="${escHtml(sv.id)}">${escHtml(sv.name)}</option>`).join("");
-  svcSel.value = serviceId || (gapFilterProgramme !== "all" && gapFilterProgramme !== "general" ? gapFilterProgramme : "");
+  svcSel.value = serviceId || gapScopeSvc || (gapFilterProgramme !== "all" && gapFilterProgramme !== "general" ? gapFilterProgramme : "");
   document.getElementById("gapDesc").value = "";
   document.getElementById("gapScenario").value = "";
   document.getElementById("gapPriority").value = "high";
@@ -1159,17 +1245,17 @@ function _applyGapFiltersAndSort(gaps) {
   if (gapFilterStatus   !== "all") list = list.filter(g => g.status   === gapFilterStatus);
   if (gapFilterPriority !== "all") list = list.filter(g => g.priority === gapFilterPriority);
   if (gapFilterCategory !== "all") list = list.filter(g => g.category === gapFilterCategory);
-  const PRIO = { stopper: 0, high: 1, medium: 2, low: 3 };
+  const PRIO = { stopper: 0, critical: 1, high: 2, medium: 3, low: 4 };
   if (gapSortBy === "priority")  list.sort((a, b) => (PRIO[a.priority] ?? 4) - (PRIO[b.priority] ?? 4));
   else if (gapSortBy === "category") list.sort((a, b) => (a.category || "").localeCompare(b.category || ""));
   else if (gapSortBy === "status")   list.sort((a, b) => (a.status || "").localeCompare(b.status || ""));
-  else if (gapSortBy === "session")  list.sort((a, b) => (a.sessionId || "").localeCompare(b.sessionId || ""));
+  else if (gapSortBy === "session")  list.sort((a, b) => (getSessionById(b.sessionId)?.date || b.date || "").localeCompare(getSessionById(a.sessionId)?.date || a.date || ""));
   else list.reverse(); // default: newest first
   return list;
 }
 
 function _renderGapFilterBar() {
-  const allGaps = getGaps();
+  const allGaps = gapsInScope();
   const categories = [...new Set(allGaps.map(g => g.category).filter(Boolean))].sort();
 
   const chip = (type, value, label, icon, colorClass) => {
@@ -1199,10 +1285,10 @@ function _renderGapFilterBar() {
     "General / Other":        "ti-dots-circle-horizontal",
   };
 
-  const activeCount = [gapFilterStatus, gapFilterPriority, gapFilterCategory, gapFilterProgramme].filter(v => v !== "all").length;
-  const services = getServices();
+  const activeCount = [gapFilterStatus, gapFilterPriority, gapFilterCategory, gapScopeSvc ? "all" : gapFilterProgramme].filter(v => v !== "all").length;
+  const services = gapScopeSvc ? [] : getServices();
 
-  const el = document.getElementById("gapFilterBar");
+  const el = _gq(".js-gap-filterbar");
   if (!el) return;
   el.innerHTML = `
     <div class="gf-bar">
@@ -1229,13 +1315,14 @@ function _renderGapFilterBar() {
         <div class="gf-chips">
           ${chip("priority","all","All","ti-list","gf-gray")}
           ${chip("priority","stopper","Stopper","ti-octagon","gf-red")}
+          ${chip("priority","critical","Critical","ti-alert-triangle","gf-red")}
           ${chip("priority","high","High","ti-arrow-up","gf-amber")}
           ${chip("priority","medium","Medium","ti-minus","gf-blue")}
           ${chip("priority","low","Low","ti-arrow-down","gf-gray")}
         </div>
       </div>
       <div class="gf-group">
-        <span class="gf-label"><i class="ti ti-tag"></i> Category</span>
+        <span class="gf-label"><i class="ti ti-tag"></i> Workstream</span>
         <div class="gf-chips gf-chips-wrap">
           ${chip("category","all","All","ti-layout-grid","gf-gray")}
           ${categories.map(c => chip("category", c, c, catIcons[c] || "ti-point", "gf-teal")).join("")}
@@ -1246,7 +1333,7 @@ function _renderGapFilterBar() {
         <div class="gf-chips">
           ${chip("sort","default","Newest","ti-clock-down","gf-gray")}
           ${chip("sort","priority","Priority","ti-flag-3","gf-gray")}
-          ${chip("sort","category","Category","ti-tag","gf-gray")}
+          ${chip("sort","category","Workstream","ti-tag","gf-gray")}
           ${chip("sort","status","Status","ti-circle-dot","gf-gray")}
           ${chip("sort","session","Session","ti-id","gf-gray")}
         </div>
@@ -1626,13 +1713,12 @@ function renderReadinessReport() {
     <div class="readiness-section">
       <h3>Open Gaps Summary</h3>
       <table class="readiness-table">
-        <thead><tr><th>Gap ID</th><th>Description</th><th>Category</th><th>Priority</th><th>Session</th></tr></thead>
+        <thead><tr><th>Description</th><th>Workstream</th><th>Priority</th><th>Session</th></tr></thead>
         <tbody>
           ${gaps.filter(g => g.status !== "resolved").length === 0 ?
-            `<tr><td colspan="5" style="text-align:center;color:var(--green);padding:20px">✓ All gaps resolved</td></tr>` :
+            `<tr><td colspan="4" style="text-align:center;color:var(--green);padding:20px">✓ All gaps resolved</td></tr>` :
             gaps.filter(g => g.status !== "resolved").map(g => `
               <tr>
-                <td style="font-family:var(--font-mono);font-size:11px">${g.id}</td>
                 <td>${escHtml(g.description)}</td>
                 <td style="font-size:12px">${escHtml(g.category || "—")}</td>
                 <td><span class="badge badge-${g.priority}">${g.priority}</span></td>
