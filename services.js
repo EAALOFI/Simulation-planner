@@ -314,7 +314,9 @@ function svcReportHtml(svc) {
     byWs[k].total++; if (OPEN(g)) byWs[k].open++; if (OPEN(g) && g.priority === "stopper") byWs[k].stopper++;
   });
   const wsRows = Object.entries(byWs).sort((a, b) => b[1].open - a[1].open || b[1].total - a[1].total);
-  const signatories = ["Simulation Programme Lead", "Service Lead / Head of Department", "Nursing Director", "Quality & Patient Safety", "Medical Director"];
+  const signatories = ["Simulation Programme Lead", "Service Lead / Head of Department", "Nursing Director",
+    ...(/nicu|neonat|newborn/i.test(`${svc.name} ${svc.code || ""}`) ? ["NICU Medical Director", "NICU Nurse Manager"] : []),
+    "Quality & Patient Safety", "Medical Director"];
 
   return `
     <div class="tab-actions no-print">
@@ -476,12 +478,12 @@ function openServiceModal(id = null) {
 
 // Suggest library scenarios that look relevant to the service name.
 const SVC_KEYWORDS = [
-  [/ob|gyn|labou?r|deliver|l&d|matern|obstet/i, /labor.{0,5}delivery|l&d|obstet|matern|gyn/i],
+  [/ob|gyn|labou?r|deliver|l&d|matern|obstet|women|newborn/i, /labor.{0,5}delivery|l&d|obstet|matern|gyn|antenatal|postnatal/i],
   [/nicu|neonat|newborn/i, /neonat|nicu|newborn|labor.{0,5}delivery/i],
   [/c.?section|caesar|cesar/i, /labor.{0,5}delivery|operating room|obstet/i],
   [/p(a)?ediatric|picu|child/i, /p(a)?ediatric|picu/i],
   [/\bor\b|operating|surg/i, /operating room|surg/i],
-  [/icu|critical/i, /\bicu\b|intensive/i],
+  [/\bicu\b|critical/i, /\bicu\b|intensive/i],
   [/cath|cardiac|stemi/i, /stemi|cardiac|cath/i]
 ];
 function renderSvcSuggestions() {
@@ -491,7 +493,7 @@ function renderSvcSuggestions() {
   const rules = SVC_KEYWORDS.filter(([n]) => n.test(name)).map(([, sc]) => sc);
   const matches = rules.length ? getAllScenarios().filter(sc => rules.some(r => r.test(`${sc.title} ${sc.department}`))) : [];
   el.innerHTML = matches.length
-    ? matches.map(sc => `<label class="svc-suggest"><input type="checkbox" value="${escHtml(sc.id)}" checked> <span>${escHtml(sc.title)}<small>${escHtml(sc.department || "")}</small></span></label>`).join("")
+    ? matches.map(sc => `<label class="svc-suggest"><input type="checkbox" value="${escHtml(sc.id)}"${sc.priority === "wave2" ? "" : " checked"}> <span>${escHtml(sc.title)}${sc.priority === "wave2" ? ' <em class="svc-wave">second wave</em>' : ""}<small>${escHtml(sc.department || "")}</small></span></label>`).join("")
     : `<p class="empty-note">${name ? "No obviously matching scenarios — add them from the Scenarios tab after saving." : "Type a service name to see matching scenarios."}</p>`;
 }
 

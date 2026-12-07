@@ -1244,7 +1244,9 @@ const SCENARIO_TAGS_MAP = {
   "ICU":        d => /\bicu\b/i.test(d),
   "Surgical":   d => /operating room/i.test(d),
   "Imaging":    d => /radiology/i.test(d),
-  "Obstetrics": d => /labor.{0,5}delivery|l&d/i.test(d),
+  "Obstetrics": d => /labor.{0,5}delivery|l&d|obstet|antenatal|postnatal/i.test(d),
+  "Gynaecology": d => /gyn(a)?ecolog/i.test(d),
+  "NICU":       d => /nicu|neonat|newborn/i.test(d),
   "Transfers":  d => /transfer|referral|kfshrc|paramedic/i.test(d),
   "Inpatient":  d => /medical.surgical|inpatient|ward|blood bank/i.test(d),
   "Pediatrics": d => /p(a)?ediatric|picu/i.test(d),
@@ -1300,6 +1302,7 @@ function renderScenarioCards() {
       <div class="scenario-card-dept">
         ${escHtml(sc.department || "—")}
         ${isCustom ? '<span class="custom-badge">Custom</span>' : ""}
+        ${sc.priority === "core" ? '<span class="priority-badge priority-core" title="Run before go-live">Core</span>' : sc.priority === "wave2" ? '<span class="priority-badge priority-wave2" title="Early operation">Second wave</span>' : ""}
       </div>
       <div class="scenario-card-title">${escHtml(sc.title)}</div>
       <div class="scenario-card-desc">${escHtml(sc.goal || sc.description || "")}</div>

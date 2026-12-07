@@ -1787,3 +1787,9 @@ body.dark .pre-gap-status-select { background: #1a2236; border-color: #2e3f58; c
 body.dark .mobile-header { background: #0d1420; border-bottom-color: #1e2d42; box-shadow: 0 2px 8px rgba(0,0,0,.4); }
 body.dark .mobile-menu-btn { background: #1e2535; border-color: #2e3f58; color: #94a3b8; }
 body.dark .mobile-logo { filter: invert(1) brightness(0.88) sepia(0.05); }
+
+/* Scenario priority (core = before go-live, second wave = early operation) */
+.priority-badge { font-size: 10px; font-weight: 700; padding: 2px 7px; border-radius: 10px; letter-spacing: .02em; }
+.priority-core { background: rgba(13,148,136,.14); color: #0f766e; }
+.priority-wave2 { background: rgba(100,116,139,.15); color: #475569; }
+.svc-wave { font-style: normal; font-size: 10px; color: var(--text3, #64748b); font-weight: 600; }
