@@ -1598,6 +1598,11 @@ function openScenarioViewer(scenarioId) {
       ${sc.content?.steps?.length ? `<h3>Scenario Workflow Steps</h3><ul>${sc.content.steps.map(s => `<li>${escHtml(s)}</li>`).join("")}</ul>` : ""}
 
       ${sc.content?.debriefTopics?.length ? `<h3>Debriefing Topics</h3><ul>${sc.content.debriefTopics.map(d => `<li>${escHtml(d)}</li>`).join("")}</ul>` : ""}
+
+      ${Array.isArray(sc.policies) ? `<h3>Policy References</h3>${sc.policies.length
+        ? `<div class="policy-refs">${sc.policies.map(p => `<span class="policy-ref">${escHtml(p)}</span>`).join("")}</div>`
+        : `<p class="empty-note">No AMH policy in the reviewed set covers this scenario yet.</p>`}` : ""}
+      ${Array.isArray(sc.services) && sc.services.length > 1 ? `<p class="policy-overlap">${typeof plannedServiceTag === "function" ? plannedServiceTag(sc) : ""} Shared scenario — run it jointly or count it towards each service.</p>` : ""}
     </div>
   `;
   document.getElementById("scenarioViewModal").classList.add("open");

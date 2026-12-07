@@ -52,9 +52,18 @@ function overlapChips(scenarioId, exceptServiceId = null) {
 }
 
 // Library card tag: which services use the scenario; highlighted when shared.
+const SVC_TAG_LABEL = { obgyn: "OB/GYN", nicu: "NICU" };
+function plannedServiceTag(sc) {
+  const t = (sc && sc.services) || [];
+  if (!t.length) return "";
+  const names = t.map(x => SVC_TAG_LABEL[x] || x).join(" · ");
+  return t.length > 1
+    ? `<span class="overlap-tag" title="Planned for more than one service">⇄ ${escHtml(names)}</span>`
+    : `<span class="svc-use-tag" title="Planned service">${escHtml(names)}</span>`;
+}
 function serviceUseTag(scenarioId) {
   const o = scenarioOverlaps(scenarioId);
-  if (!o.length) return "";
+  if (!o.length) return plannedServiceTag(getAllScenarios().find(s => s.id === scenarioId));
   const names = o.map(x => escHtml(x.code || x.name)).join(" · ");
   return o.length > 1 ? `<span class="overlap-tag" title="Shared by ${o.length} services">⇄ ${names}</span>`
     : `<span class="svc-use-tag">${names}</span>`;
@@ -525,10 +534,12 @@ document.addEventListener("click", e => {
 });
 
 // Suggest library scenarios that look relevant to the service name.
+// [service-name rule, scenario text rule, service tag]. Scenarios that carry
+// an explicit services list (policy-reviewed packs) are matched by tag.
 const SVC_KEYWORDS = [
-  [/\bob\b|ob\/|gyn|labou?r|deliver|l&d|matern|obstet|women/i, /labor.{0,5}delivery|l&d|obstet|matern|gyn|antenatal|postnatal/i],
-  [/nicu|neonat|newborn/i, /neonat|nicu|newborn/i],
-  [/c.?section|caesar|cesar/i, /labor.{0,5}delivery|operating room|obstet/i],
+  [/\bob\b|ob\/|gyn|labou?r|deliver|l&d|matern|obstet|women/i, /labor.{0,5}delivery|l&d|obstet|matern|gyn|antenatal|postnatal/i, "obgyn"],
+  [/nicu|neonat|newborn/i, /neonat|nicu|newborn/i, "nicu"],
+  [/c.?section|caesar|cesar/i, /labor.{0,5}delivery|operating room|obstet/i, "obgyn"],
   [/p(a)?ediatric|picu|child/i, /p(a)?ediatric|picu/i],
   [/\bor\b|operating|surg/i, /operating room|surg/i],
   [/\bicu\b|critical/i, /\bicu\b|intensive/i],
@@ -538,8 +549,9 @@ function renderSvcSuggestions() {
   const el = document.getElementById("svcSuggestList");
   if (_editingServiceId) { el.innerHTML = ""; return; }
   const name = document.getElementById("svcName").value;
-  const rules = SVC_KEYWORDS.filter(([n]) => n.test(name)).map(([, sc]) => sc);
-  const matches = rules.length ? getAllScenarios().filter(sc => rules.some(r => r.test(`${sc.title} ${sc.department}`))) : [];
+  const rules = SVC_KEYWORDS.filter(([n]) => n.test(name));
+  const matches = rules.length ? getAllScenarios().filter(sc => rules.some(([, r, tag]) =>
+    tag && Array.isArray(sc.services) ? sc.services.includes(tag) : r.test(`${sc.title} ${sc.department}`))) : [];
   el.innerHTML = matches.length
     ? matches.map(sc => `<label class="svc-suggest"><input type="checkbox" value="${escHtml(sc.id)}"${sc.priority === "wave2" ? "" : " checked"}> <span>${escHtml(sc.title)}${sc.priority === "wave2" ? ' <em class="svc-wave">second wave</em>' : ""} ${overlapChips(sc.id)}<small>${escHtml(sc.department || "")}</small></span></label>`).join("")
     : `<p class="empty-note">${name ? "No obviously matching scenarios — add them from the Scenarios tab after saving." : "Type a service name to see matching scenarios."}</p>`;
