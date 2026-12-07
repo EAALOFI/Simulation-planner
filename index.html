@@ -6,7 +6,7 @@
   <title>SimTrack — Hospital Operational Readiness</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&family=DM+Sans:wght@300;400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=20261207a" />
+  <link rel="stylesheet" href="style.css?v=20261207b" />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@2.47.0/tabler-icons.min.css" />
 </head>
 <body>
@@ -599,7 +599,7 @@
             <textarea id="qcMembers" rows="3"></textarea>
           </div>
           <div class="form-group span2">
-            <label>Units / areas audited <span class="form-hint">one per line</span></label>
+            <label>Units / areas audited <span class="form-hint" id="qcUnitsHint">one per line</span></label>
             <textarea id="qcUnits" rows="4" placeholder="Emergency Department&#10;ICU&#10;Medical-Surgical Ward"></textarea>
           </div>
           <div class="form-group span2">
@@ -680,16 +680,17 @@
             <div id="schUnits" class="sch-units"></div>
           </div>
           <div class="form-group">
-            <label>First date</label>
+            <label>From</label>
             <input type="date" id="schStart" onchange="updateSchedulePreview()" />
           </div>
-          <div class="form-group">
+          <div class="form-group" id="schTimeWrap">
             <label>Time</label>
             <input type="time" id="schTime" value="10:00" />
           </div>
           <div class="form-group">
             <label>Repeat</label>
             <select id="schFreq" onchange="updateSchedulePreview()">
+              <option value="spread-quarter">Once per quarter per unit, spread across weeks (unannounced drills)</option>
               <option value="once">Once only</option>
               <option value="weekly">Weekly</option>
               <option value="biweekly">Every 2 weeks</option>
@@ -735,6 +736,44 @@
     </div>
   </div>
 
+  <!-- Area register: add / edit -->
+  <div class="modal-overlay" id="areaModal">
+    <div class="modal large">
+      <div class="modal-header">
+        <h2 class="modal-title" id="areaModalTitle">Area</h2>
+        <button class="modal-close" onclick="closeModal('areaModal')">✕</button>
+      </div>
+      <div class="modal-body" id="areaModalBody"></div>
+      <div class="modal-footer">
+        <button class="btn-ghost danger-ghost" id="areaDeleteBtn" onclick="deleteAreaFromModal()" style="margin-right:auto">Remove area</button>
+        <button class="btn-ghost" onclick="closeModal('areaModal')">Cancel</button>
+        <button class="btn-primary" onclick="saveAreaForm()">Save</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Area register: paste from Excel -->
+  <div class="modal-overlay" id="areaImportModal">
+    <div class="modal large">
+      <div class="modal-header">
+        <h2 class="modal-title">Paste area register from Excel</h2>
+        <button class="modal-close" onclick="closeModal('areaImportModal')">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="form-group">
+          <label>Rows copied from Excel, with the header row</label>
+          <textarea id="areaImportText" rows="8" class="tpl-text" oninput="previewAreaImport()" placeholder="Area ID&#9;Area name&#9;Level&#9;Area type&#9;…"></textarea>
+        </div>
+        <div id="areaImportPreview" style="margin-top:10px"></div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn-ghost" onclick="closeModal('areaImportModal')">Cancel</button>
+        <button class="btn-secondary" onclick="runAreaImport('replace')">Replace register</button>
+        <button class="btn-primary" onclick="runAreaImport('merge')">Merge (update matching IDs)</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Toast -->
   <div class="toast" id="toast"></div>
 
@@ -765,9 +804,9 @@
 
   <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-firestore-compat.js"></script>
-  <script src="data.js?v=20261207a"></script>
-  <script src="app.js?v=20261207a"></script>
-  <script src="services.js?v=20261207a"></script>
-  <script src="committees.js?v=20261207a"></script>
+  <script src="data.js?v=20261207b"></script>
+  <script src="app.js?v=20261207b"></script>
+  <script src="services.js?v=20261207b"></script>
+  <script src="committees.js?v=20261207b"></script>
 </body>
 </html>

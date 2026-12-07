@@ -16,99 +16,221 @@ let qcReport = null; // { from, to, unit, templateId }
 // ── Starter kits ──────────────────────────────────────────────
 // A starting point only: the committee edits these into its own agreed
 // checklist from the Checklists tab.
+const CPR_OBSERVER_CHECKLIST = `## Drill details
+> Code activation per APP-CLI-009 (dial 2222; Code Green = adult, Code Blue = under 18). Results are reported by area and role, never by name.
+Code type [choice Green (adult) / Blue (under 18)]
+Rhythm [choice Shockable / Non-shockable]
+Level / room [text]
+## A. Timeline
+> Time zero = scenario start, the moment the collapse can be discovered. Enter times as mm:ss from time zero (seconds, not rounded minutes). Mark N/A where an event does not apply.
+1. First chest compression [time<=1:00] | Target ≤ 1:00. Local (adult); GWTG-R for paediatric only
+2. 2222 call connected [time<=1:00] | Target ≤ 1:00 (local)
+3. Call answered to page sent (overhead / MCD): interval [time<=1:00] | Target ≤ 1:00 (APP-CLI-009 s.7); RCUK benchmark ≤ 0:30
+4. AED or defibrillator at the patient [time] | Record only
+5. Pads on, rhythm analysed [time] | Record only
+6. First shock (shockable only) [time<=2:00] | Target ≤ 2:00 from recognition (GWTG-R) / ≤ 3:00 from collapse (RCUK). N/A if non-shockable
+7. First responder or paramedic arrives (outpatient, non-clinical, outside building) [time] | Record only
+8. Enough ALS-trained staff present and ALS started [time<5:00] | Target < 5:00 (JCI COP.04.00 ME 3)
+9. Code Team Leader arrives [time] | Record only
+10. First epinephrine (non-shockable only) [time<=5:00] | Target ≤ 5:00 (GWTG-R). N/A if shockable
+11. Drill ended [time] | Record only
+## B. Activation and basic life support
+Correct code called (Green for adult, Blue for under 18)
+Switchboard broadcast the correct code and location
+Location given as Level, Area, Room using the phonetic alphabet
+Patient on a firm surface or backboard
+Compression rate 100 to 120/min [number 100-120] | Two 15-second counts, or device. Enter the rate per minute
+Longest pause in compressions (seconds) [number<10] | Local target under 10 s; AHA gives no adult number
+Pre-shock pause, shockable only (seconds) [number] | As short as possible; no adult cut-off
+Depth adequate (feedback device only; do not estimate)
+Compression fraction (%) [number] | Only if a device measures it
+Compressor changed about every 2 minutes
+Compressions resumed immediately after shock
+Ventilation effective, correct ratio (30:2; child with 2 rescuers 15:2)
+AED or defibrillator used correctly and safely
+## C. Code Team
+> Mark the section N/A if the team is not called.
+Leader identified aloud; roles assigned; any change of leader announced
+Critical Care Nurse present (IV access, medications)
+Respiratory Therapist present (airway)
+Pharmacist present with crash cart and refrigerated medications
+Recorder and timekeeper assigned (Charge Nurse or delegate)
+Primary nurse gave patient information
+CPR Report Form (30225-02) started by the recorder
+Closed-loop communication used
+Clear messages: orders given by name, one at a time, in a calm voice
+Constructive intervention: a member spoke up about a wrong drug, dose or action and it was corrected | N/A if nothing to correct
+Knowledge sharing: leader asked the team for ideas or missed causes
+Knowing limitations: a member asked for help or a role change when needed | N/A if not needed
+Compressor and monitor/defibrillator operator named
+Reversible causes considered; AHA algorithm followed
+## D. TEAM score: Leadership
+> Mark N/A if the team is not called. Rate each behaviour over the whole scenario: 0 never or almost never · 1 seldom · 2 about as often as not · 3 often · 4 always or almost always. If no team leader is designated or emerges, score items 1 and 2 as 0.
+1. The leader gives clear direction and sets expectations [score 0-4]
+2. The leader maintains an overview of the team, patient and situation [score 0-4]
+## D. TEAM score: Teamwork
+3. Team members communicate effectively [score 0-4]
+4. The team coordinates and completes tasks promptly [score 0-4]
+5. The team stays composed and in control [score 0-4]
+6. The team maintains positive morale and supports its members [score 0-4]
+7. The team adapts when the situation changes [score 0-4]
+8. The team monitors and reassesses the situation [score 0-4]
+9. The team anticipates what may need to happen next [score 0-4]
+## D. TEAM score: Task management
+10. The team prioritises tasks appropriately [score 0-4]
+11. The team follows approved standards and guidelines [score 0-4]
+## D. Global rating
+> Recorded separately from the TEAM total. TEAM: Cooper S et al., Resuscitation 2010; item labels paraphrased.
+Overall team performance, 1 (poor) to 10 (excellent) [rating 1-10]
+## E. Equipment
+> Look, do not open the unit's sealed crash cart.
+Defibrillator or AED present, charged, pads in date
+Oxygen, suction and bag-mask of the right size available
+Paediatric equipment of the right size (paediatric areas)
+Crash cart could be opened without a specific person or key (JCI MMU.03.01 ME 3)
+## F. Outpatient and non-clinical areas only
+Staff knew to dial 2222 and could describe the location
+Any compressions started before responders arrived
+AED fetched and switched on by local staff
+AED brought by [choice Local staff / EMS]
+Time pads on [time]
+Outside the building: paramedic response timed in the timeline (APP-CLI-009 s.5.5.4)
+Route and access clear for responders (doors, lifts, signage)
+## G. Silent code units only
+> NICU, ICU, ED; OR outside 08:00–16:00.
+Unit's named silent-code team roles present (APP-CLI-009 s.5.9)
+Escalated to 2222 [choice Yes / No]
+Time escalated to 2222 [time]
+## H. MRI drills only
+Time patient is outside the controlled access area [time]
+No one entered unscreened
+No non-MR-safe equipment entered
+Time to first compression after extrication [time]
+## I. Hot debrief
+> About 10 minutes, STOP5 headings. Also add each point to action as an action item below so it is tracked.
+Debrief held
+Debrief length (minutes) [number]
+Number of staff present [number]
+Summary of what happened [text]
+Things that went well [text]
+Opportunities to improve [text]
+Points to action, with owner [text]
+## J. Close-out
+"Drill complete" said on the unit and to switchboard
+Real defibrillator and AED confirmed back in service, nothing attached
+Unit's own equipment returned to ready state by unit staff
+Unit leader sign-off [text]`;
+
+// Area register: one row per area that gets its own drill each quarter.
+// Starter areas from the committee's register (to be confirmed, split or deleted).
+const CPR_AREAS = [
+  ["A001", "Adult inpatient ward (one row per ward)", "Inpatient ward", "Adult", "Code Green (adult)", "No", "Unit staff + Code Team", "Patient found unresponsive in bed, shockable rhythm"],
+  ["A002", "Paediatric ward", "Inpatient ward", "Paediatric", "Code Blue (paediatric)", "No", "Unit staff + Code Team", "Respiratory deterioration to pulseless arrest, non-shockable"],
+  ["A003", "ICU", "Critical area", "Adult", "Code Green (adult)", "Yes", "Unit team (silent code)", "Monitored patient goes into VF"],
+  ["A004", "PICU", "Critical area", "Paediatric", "Code Blue (paediatric)", "Yes", "Unit team (silent code)", "Monitored child, bradycardia to pulseless arrest"],
+  ["A005", "NICU", "Critical area", "Neonatal", "Code Blue (paediatric)", "Yes", "Unit team (silent code)", "Neonatal arrest (NRP-led)"],
+  ["A006", "Emergency Department", "Critical area", "Mixed", "Both", "Yes", "Unit team (silent code)", "Walk-in collapse at triage or waiting area"],
+  ["A007", "Operating Room", "Critical area", "Mixed", "Both", "Yes", "Unit team (silent code)", "Arrest under anaesthesia, in an empty theatre"],
+  ["A008", "Recovery (PACU)", "Critical area", "Mixed", "Both", "No", "Unit staff + Code Team", "Post-operative respiratory arrest to PEA"],
+  ["A011", "Clinics (one row per clinic or zone)", "Outpatient / diagnostic", "Mixed", "Both", "No", "EMS + Code Team", "Patient collapses in waiting room"],
+  ["A012", "Radiology: CT / X-ray", "Outpatient / diagnostic", "Mixed", "Both", "No", "EMS + Code Team", "Collapse on the scanner table"],
+  ["A013", "Radiology: MRI", "Outpatient / diagnostic", "Mixed", "Both", "No", "EMS + Code Team", "Collapse at the scanner: evacuate from magnet room first"],
+  ["A014", "Laboratory", "Outpatient / diagnostic", "Adult", "Code Green (adult)", "No", "EMS + Code Team", "Staff member collapses"],
+  ["A015", "Pharmacy", "Outpatient / diagnostic", "Adult", "Code Green (adult)", "No", "EMS + Code Team", "Staff member collapses"],
+  ["A017", "Main lobby", "Non-clinical", "Mixed", "Both", "No", "EMS + Code Team", "Visitor collapses"],
+  ["A018", "Cafeteria", "Non-clinical", "Mixed", "Both", "No", "EMS + Code Team", "Visitor collapses"],
+  ["A019", "Parking", "Non-clinical", "Mixed", "Both", "No", "Paramedics (outside building)", "Person found down beside a car"],
+  ["A020", "Admin offices (one row per wing or floor)", "Non-clinical", "Adult", "Code Green (adult)", "No", "EMS + Code Team", "Employee collapses at desk"]
+].map(([code, name, type, population, codeType, silent, firstResponder, scenario]) =>
+  ({ code, name, level: "", type, population, codeType, silent, hours: "", cart: "", firstResponder, leader: "", contact: "", scenario, notes: "" }));
+
+// Checklists that can be added to any committee from the Checklists tab.
+const CHECKLIST_LIBRARY = [
+  { key: "cpr-observer", name: "Mock Code Observer Checklist", description: "Final v1.2 (approved 18 Nov 2026; TEAM added, td2 and td6 removed 22 Nov 2026) · CPR Committee", text: CPR_OBSERVER_CHECKLIST, approved: true },
+  { key: "crash-cart", name: "Crash Cart Audit (example)", description: "Example only, not committee-approved. Edit before use.", text:
+`## Cart integrity
+Cart sealed; seal number matches the log
+Daily check log completed for every day since the last audit
+## Defibrillator
+Daily defibrillator test performed and passed
+Adult and paediatric pads available and in date
+## Medications
+All emergency drugs present per the standard list
+All medications within expiry date
+Number of expired or missing items [number<1]
+Comments [text]` }
+];
+
 const COMMITTEE_STARTERS = {
   cpr: {
-    label: "CPR / Resuscitation Committee — starter checklists",
+    label: "CPR Committee: approved Mock Code checklist v1.2 + area register",
     name: "CPR Committee", code: "CPR", target: 90,
-    description: "Monitors resuscitation readiness and the quality of in-hospital cardiac arrest response.",
-    scheduleNote: "Mock Code Blue: monthly per unit · Crash cart audit: monthly per unit · Every actual Code Blue reviewed",
-    units: ["Emergency Department", "ICU", "Medical-Surgical Ward", "Labour & Delivery", "Operating Room / PACU", "Pediatric Ward", "Outpatient Clinics", "Radiology"],
-    templates: [
-      { name: "Mock Code Blue Evaluation", description: "Unannounced in-situ mock code, scored by an observer.", text:
-`## Recognition & activation
-! Unresponsiveness and absent/abnormal breathing recognised with pulse check ≤ 10 s
-! Help called and Code Blue activated by the correct route
-Time from collapse to code activation (seconds) [number]
-## High-quality CPR
-! Chest compressions started within 1 minute of recognition
-Time from collapse to first compression (seconds) [number]
-Compression rate 100–120 / min
-Compression depth 5–6 cm with full chest recoil
-Pauses in compressions kept under 10 seconds
-Backboard / firm surface used
-Compressor rotated every 2 minutes
-Correct compression:ventilation ratio (30:2 without advanced airway)
-## Defibrillation
-! Defibrillator / AED arrived and pads applied promptly
-Time from collapse to first shock, if shockable (seconds) [number]
-Rhythm correctly identified
-Safe shock delivered (clear called, oxygen moved away)
-CPR resumed immediately after shock
-## Airway & medications
-Bag-valve-mask ventilation effective with visible chest rise
-Oxygen connected and suction working
-IV / IO access established
-! Adrenaline given at the correct dose and interval
-Reversible causes (Hs & Ts) considered
-## Team performance
-Team leader clearly identified
-Roles assigned (compressions, airway, defibrillator, medications, recorder)
-Closed-loop communication used
-Recorder documenting time-stamped events
-## Equipment
-Crash cart arrived within 3 minutes
-Crash cart sealed and check log up to date
-Defibrillator functional with in-date pads
-## Post-event
-Post-resuscitation care / ICU transfer initiated
-Hot debrief conducted
-Observer comments [text]` },
-      { name: "Crash Cart Audit", description: "Monthly unannounced check of each crash cart.", text:
-`## Cart integrity
-! Cart sealed; seal number matches the log
-Daily check log completed for every day since the last audit
-Cart clean with no non-standard items
-## Defibrillator
-! Daily defibrillator test performed and passed
-Adult and paediatric pads available and in date
-Battery charged / unit plugged in
-ECG electrodes and paper available
-## Airway & breathing
-Bag-valve-masks in all required sizes
-Laryngoscope handles and blades working, spare batteries present
-Endotracheal tubes full range and in date
-Suction unit working with catheters
-Oxygen cylinder more than half full, with key
-## Medications
-! All emergency drugs present per the standard list
-All medications within expiry date
-Number of expired or missing items [number]
-## Circulation & other
-IV cannulas, fluids and giving sets available
-Backboard attached to cart
-Comments [text]` },
-      { name: "Code Blue Event Review", description: "Retrospective review of every actual cardiac arrest.", text:
-`## Response times
-! Code Blue called within 1 minute of recognition
-! First compressions within 1 minute of recognition
-Time to first shock, if shockable (minutes) [number]
-Code team arrived within 3 minutes
-## Process
-Code record form fully completed
-Adrenaline timings consistent with ACLS
-Team leader documented
-Airway management appropriate
-## Outcome & follow-up
-Return of spontaneous circulation achieved
-Debrief held with the team
-Deviations reported in the incident system
-Reviewer summary [text]` }
-    ]
+    description: "Mock Code Program: one unannounced drill per area each quarter, observed with the approved Mock Code Observer Checklist.",
+    scheduleNote: "One mock code per area per quarter (week assigned; exact day unannounced)",
+    areas: CPR_AREAS,
+    templates: ["cpr-observer"]
   }
 };
 
 // ── Checklist parsing ─────────────────────────────────────────
+// One item per line. Syntax:
+//   ## Section title         > note shown under the section heading
+//   ! item                   critical item (a "No" is flagged as a critical failure)
+//   item [type]              yn (default) · text · number · number<10 · number 100-120
+//                            time · time<=1:00 · score 0-4 · rating 1-10 · choice A / B
+//   item [type] | guidance   guidance shown under the item (targets, definitions)
+// Items with a target (yes/no, or a number/time with a target) count towards
+// compliance; scores, ratings, choices, text and untargeted values are recorded.
 const _norm = s => (s || "").trim().toLowerCase().replace(/\s+/g, " ");
+
+function parseSeconds(v) {
+  if (v === null || v === undefined) return null;
+  const s = String(v).trim();
+  if (!s) return null;
+  let m = s.match(/^(\d{1,3}):(\d{1,2})$/);
+  if (m) return parseInt(m[1], 10) * 60 + parseInt(m[2], 10);
+  m = s.match(/^\d+(\.\d+)?$/);
+  return m ? Math.round(parseFloat(s)) : null;
+}
+const fmtSeconds = n => n === null || n === undefined || isNaN(n) ? "" : `${Math.floor(n / 60)}:${String(Math.round(n % 60)).padStart(2, "0")}`;
+
+function parseItemSpec(spec) {
+  const t = spec.trim();
+  let m;
+  if (/^text$/i.test(t)) return { type: "text" };
+  if (/^(yn|yes\/no)$/i.test(t)) return { type: "yn" };
+  if ((m = t.match(/^choice\s+(.+)$/i))) return { type: "choice", options: m[1].split("/").map(x => x.trim()).filter(Boolean) };
+  if ((m = t.match(/^(score|rating)\s+(\d+)\s*-\s*(\d+)$/i))) return { type: m[1].toLowerCase(), min: +m[2], max: +m[3] };
+  if ((m = t.match(/^(number|num|time)\s*(.*)$/i))) {
+    const type = m[1].toLowerCase() === "time" ? "time" : "num";
+    const rest = m[2].trim();
+    const val = x => type === "time" ? parseSeconds(x) : parseFloat(x);
+    let target = null, r;
+    if ((r = rest.match(/^(<=|>=|<|>|≤|≥)\s*([\d:.]+)$/))) target = { op: r[1].replace("≤", "<=").replace("≥", ">="), a: val(r[2]) };
+    else if ((r = rest.match(/^([\d:.]+)\s*-\s*([\d:.]+)$/))) target = { op: "range", a: val(r[1]), b: val(r[2]) };
+    return target ? { type, target } : { type };
+  }
+  return null;
+}
+
+function targetLabel(it) {
+  if (!it.target) return "";
+  const f = x => it.type === "time" ? fmtSeconds(x) : x;
+  return it.target.op === "range" ? `${f(it.target.a)}–${f(it.target.b)}` : `${it.target.op.replace("<=", "≤").replace(">=", "≥")} ${f(it.target.a)}`;
+}
+
+function specText(it) {
+  if (it.type === "text") return " [text]";
+  if (it.type === "choice") return ` [choice ${it.options.join(" / ")}]`;
+  if (it.type === "score" || it.type === "rating") return ` [${it.type} ${it.min}-${it.max}]`;
+  if (it.type === "num" || it.type === "time") {
+    const word = it.type === "time" ? "time" : "number";
+    if (!it.target) return ` [${word}]`;
+    const f = x => it.type === "time" ? fmtSeconds(x) : x;
+    return it.target.op === "range" ? ` [${word} ${f(it.target.a)}-${f(it.target.b)}]` : ` [${word}${it.target.op}${f(it.target.a)}]`;
+  }
+  return "";
+}
 
 // Text → sections. Item ids are kept for items whose text is unchanged, so
 // editing a checklist never breaks the history of items that stay.
@@ -122,26 +244,30 @@ function parseTemplateText(text, existing = null) {
     const line = raw.trim();
     if (!line) return;
     if (line.startsWith("#")) {
-      cur = { id: uid("S"), title: line.replace(/^#+\s*/, "") || "Section", items: [] };
+      cur = { id: uid("S"), title: line.replace(/^#+\s*/, "") || "Section", note: "", items: [] };
       sections.push(cur); return;
     }
-    if (!cur) { cur = { id: uid("S"), title: "Checklist", items: [] }; sections.push(cur); }
-    let t = line, critical = false, type = "yn";
+    if (!cur) { cur = { id: uid("S"), title: "Checklist", note: "", items: [] }; sections.push(cur); }
+    if (line.startsWith(">")) { cur.note = (cur.note ? cur.note + " " : "") + line.replace(/^>\s*/, ""); return; }
+    let t = line, critical = false, hint = "";
     if (t.startsWith("!")) { critical = true; t = t.slice(1).trim(); }
-    const m = t.match(/\[(number|num|text)\]\s*$/i);
-    if (m) { type = m[1].toLowerCase().startsWith("num") ? "num" : "text"; t = t.slice(0, m.index).trim(); }
+    const bar = t.indexOf(" | ");
+    if (bar !== -1) { hint = t.slice(bar + 3).trim(); t = t.slice(0, bar).trim(); }
+    let spec = { type: "yn" };
+    const m = t.match(/\[([^\]]+)\]\s*$/);
+    if (m) { const p = parseItemSpec(m[1]); if (p) { spec = p; t = t.slice(0, m.index).trim(); } }
     if (!t) return;
     let id = pool[_norm(t)];
     if (!id || used.has(id)) id = uid("I");
     used.add(id);
-    cur.items.push({ id, text: t, type, critical });
+    cur.items.push({ id, text: t, critical, hint, ...spec });
   });
   return sections.filter(s => s.items.length);
 }
 
 function templateToText(tpl) {
-  return (tpl.sections || []).map(sec => `## ${sec.title}\n` + sec.items.map(it =>
-    `${it.critical ? "! " : ""}${it.text}${it.type === "num" ? " [number]" : it.type === "text" ? " [text]" : ""}`).join("\n")).join("\n");
+  return (tpl.sections || []).map(sec => `## ${sec.title}\n` + (sec.note ? `> ${sec.note}\n` : "") + sec.items.map(it =>
+    `${it.critical ? "! " : ""}${it.text}${specText(it)}${it.hint ? " | " + it.hint : ""}`).join("\n")).join("\n");
 }
 
 function makeTemplate(name, description, text) {
@@ -155,28 +281,54 @@ function auditTemplate(audit) {
   return c?.templates?.find(t => t.id === audit.templateId) || { name: "(deleted checklist)", sections: [] };
 }
 
+const isScored = it => it.type === "yn" || ((it.type === "num" || it.type === "time") && !!it.target);
+
+// "yes" (met) / "no" (not met) / "na" / null (unanswered) for compliance items.
+function itemOutcome(it, v) {
+  if (v === "na") return "na";
+  if (it.type === "yn") return v === "yes" || v === "no" ? v : null;
+  if (!isScored(it)) return null;
+  const n = it.type === "time" ? parseSeconds(v) : (v === "" || v === undefined || v === null ? null : parseFloat(v));
+  if (n === null || isNaN(n)) return null;
+  const { op, a, b } = it.target;
+  const ok = op === "<=" ? n <= a : op === "<" ? n < a : op === ">=" ? n >= a : op === ">" ? n > a : n >= a && n <= b;
+  return ok ? "yes" : "no";
+}
+
 function auditScore(audit) {
   const tpl = auditTemplate(audit);
   const r = audit.responses || {};
   let yes = 0, no = 0, na = 0, unanswered = 0;
-  const criticalFails = [];
+  const criticalFails = [], fails = [];
+  let scoreSum = 0, scoreMax = 0;
   (tpl.sections || []).forEach(sec => sec.items.forEach(it => {
-    if (it.type !== "yn") return;
-    const v = r[it.id];
-    if (v === "yes") yes++;
-    else if (v === "no") { no++; if (it.critical) criticalFails.push({ item: it, section: sec }); }
-    else if (v === "na") na++;
+    if (it.type === "score") {
+      const v = r[it.id];
+      if (v !== undefined && v !== "" && v !== "na") { scoreSum += +v; scoreMax += it.max; }
+      return;
+    }
+    if (!isScored(it)) return;
+    const o = itemOutcome(it, r[it.id]);
+    if (o === "yes") yes++;
+    else if (o === "no") { no++; fails.push({ item: it, section: sec }); if (it.critical) criticalFails.push({ item: it, section: sec }); }
+    else if (o === "na") na++;
     else unanswered++;
   }));
-  return { yes, no, na, unanswered, pct: yes + no ? Math.round(yes / (yes + no) * 100) : null, criticalFails };
+  return { yes, no, na, unanswered, pct: yes + no ? Math.round(yes / (yes + no) * 100) : null, criticalFails, fails,
+    team: scoreMax ? { sum: scoreSum, max: scoreMax } : null };
 }
+
+// A "week of" audit (unannounced drill) is due by the end of its week.
+const auditDueBy = a => a.weekOf ? addDays(a.date, 6) : a.date;
+const auditWhen = a => a.weekOf ? `Week of ${formatDate(a.date)}` : formatDate(a.date);
 
 function auditDisplayStatus(a) {
   if (a.status === "completed") return { key: "completed", label: "Completed", cls: "badge-completed" };
   if (a.status === "cancelled") return { key: "cancelled", label: "Cancelled", cls: "badge-low" };
-  const overdue = a.date && a.date < localDateStr(new Date());
-  if (a.status === "in-progress") return { key: "in-progress", label: overdue ? "In progress · overdue" : "In progress", cls: "badge-in-progress" };
-  return overdue ? { key: "overdue", label: "Overdue", cls: "badge-open" } : { key: "scheduled", label: "Scheduled", cls: "badge-planned" };
+  const overdue = auditDueBy(a) < localDateStr(new Date());
+  const rb = (a.rebooks || []).length ? " · rebooked" : "";
+  if (a.status === "in-progress") return { key: "in-progress", label: (overdue ? "In progress · overdue" : "In progress") + rb, cls: "badge-in-progress" };
+  return overdue ? { key: "overdue", label: "Overdue" + rb, cls: "badge-open" } : { key: "scheduled", label: "Scheduled" + rb, cls: "badge-planned" };
 }
 
 const pctColor = (p, target) => p === null ? "var(--text3)" : p >= target ? "var(--green)" : p >= target - 15 ? "var(--amber)" : "var(--red)";
@@ -204,7 +356,7 @@ function buildAuditPlannerCard(a) {
   card.innerHTML = `
     <div class="session-card-id">${escHtml(c?.code || c?.name || "QC")} · Audit</div>
     <div class="session-card-title">${escHtml(auditTemplate(a).name)}</div>
-    <div class="session-card-meta">${a.time ? `<span>⏱ ${escHtml(a.time)}</span>` : ""}<span>📍 ${escHtml(a.unit || "—")}</span></div>
+    <div class="session-card-meta">${a.weekOf ? "<span>📅 Week of (unannounced)</span>" : a.time ? `<span>⏱ ${escHtml(a.time)}</span>` : ""}<span>📍 ${escHtml(a.unit || "—")}</span></div>
     <div class="session-card-logged-by">${st.label}${a.status === "completed" && auditScore(a).pct !== null ? " · " + auditScore(a).pct + "%" : ""}</div>`;
   card.addEventListener("click", () => openAuditModal(a.id));
   return card;
@@ -232,7 +384,7 @@ function renderCommitteesOverview() {
     const done = audits.filter(a => a.status === "completed" && a.date >= d90);
     const comp = avg(done.map(a => auditScore(a).pct).filter(p => p !== null));
     const overdue = audits.filter(a => auditDisplayStatus(a).key === "overdue").length;
-    const next = audits.filter(a => a.status !== "completed" && a.status !== "cancelled" && a.date >= today).sort((a, b) => a.date.localeCompare(b.date))[0];
+    const next = audits.filter(a => a.status !== "completed" && a.status !== "cancelled" && auditDueBy(a) >= today).sort((a, b) => a.date.localeCompare(b.date))[0];
     const openActions = audits.flatMap(a => a.actions || []).filter(x => x.status !== "done").length;
     const target = c.target ?? 90;
     return `
@@ -246,7 +398,7 @@ function renderCommitteesOverview() {
           <div><b style="color:${overdue ? "var(--red)" : "inherit"}">${overdue}</b><span>overdue</span></div>
           <div><b>${openActions}</b><span>open actions</span></div>
         </div>
-        <div class="module-card-foot">${next ? `Next: ${escHtml(auditTemplate(next).name)} · ${escHtml(next.unit || "")} · ${formatDate(next.date)}` : "Nothing scheduled"}</div>
+        <div class="module-card-foot">${next ? `Next: ${escHtml(auditTemplate(next).name)} · ${escHtml(next.unit || "")} · ${auditWhen(next)}` : "Nothing scheduled"}</div>
       </div>`;
   }).join("")}</div>`;
 }
@@ -262,6 +414,7 @@ function renderCommitteeView() {
   const tabs = [
     ["dashboard", "Dashboard", "ti-chart-bar"],
     ["schedule", "Schedule & Audits", "ti-calendar-check"],
+    ["areas", "Areas", "ti-map-pin"],
     ["checklists", "Checklists", "ti-checklist"],
     ["actions", "Action Items", "ti-target-arrow"],
     ["reports", "Reports", "ti-file-analytics"]
@@ -286,6 +439,7 @@ function renderCommitteeView() {
   else if (committeeTab === "schedule") body.innerHTML = qcScheduleHtml(c);
   else if (committeeTab === "checklists") body.innerHTML = qcChecklistsHtml(c);
   else if (committeeTab === "actions") body.innerHTML = qcActionsHtml(c);
+  else if (committeeTab === "areas") body.innerHTML = qcAreasHtml(c);
   else body.innerHTML = qcReportHtml(c);
 }
 
@@ -323,11 +477,11 @@ function itemStats(audits) {
   audits.forEach(a => {
     const tpl = auditTemplate(a);
     (tpl.sections || []).forEach(sec => sec.items.forEach(it => {
-      if (it.type !== "yn") return;
+      if (!isScored(it)) return;
       const key = (tpl.name || "") + "§" + it.id;
       const m = map[key] = map[key] || { item: it, section: sec.title, template: tpl.name, yes: 0, no: 0, na: 0 };
-      const v = (a.responses || {})[it.id];
-      if (v === "yes") m.yes++; else if (v === "no") m.no++; else if (v === "na") m.na++;
+      const o = itemOutcome(it, (a.responses || {})[it.id]);
+      if (o === "yes") m.yes++; else if (o === "no") m.no++; else if (o === "na") m.na++;
     }));
   });
   return Object.values(map).map(m => ({ ...m, pct: m.yes + m.no ? Math.round(m.yes / (m.yes + m.no) * 100) : null }));
@@ -343,6 +497,8 @@ function qcDashboardHtml(c) {
   const overdue = audits.filter(a => auditDisplayStatus(a).key === "overdue");
   const thisMonth = audits.filter(a => (a.date || "").startsWith(m0) && a.status !== "cancelled");
   const critFails = recent.reduce((n, a) => n + auditScore(a).criticalFails.length, 0);
+  const hasCrit = (c.templates || []).some(t => t.sections.some(sec => sec.items.some(i => i.critical)));
+  const teamRecent = recent.map(a => auditScore(a).team).filter(Boolean);
   const openActions = audits.flatMap(a => a.actions || []).filter(x => x.status !== "done");
   const byUnit = {};
   recent.forEach(a => { const p = auditScore(a).pct; if (p !== null) (byUnit[a.unit || "—"] = byUnit[a.unit || "—"] || []).push(p); });
@@ -354,7 +510,8 @@ function qcDashboardHtml(c) {
       <div class="kpi-card"><div class="kpi-label">Compliance · last 90 days</div><div class="kpi-value" style="color:${pctColor(comp, target)}">${comp === null ? "—" : comp + "%"}</div><div class="kpi-sub">target ${target}%</div></div>
       <div class="kpi-card"><div class="kpi-label">Audits this month</div><div class="kpi-value">${thisMonth.filter(a => a.status === "completed").length} / ${thisMonth.length}</div><div class="kpi-sub">completed / scheduled</div></div>
       <div class="kpi-card"><div class="kpi-label">Overdue audits</div><div class="kpi-value" style="color:${overdue.length ? "var(--red)" : "var(--green)"}">${overdue.length}</div><div class="kpi-sub">${overdue.length ? `<a class="link" onclick="qcScheduleFilter='overdue'; setCommitteeTab('schedule')">review →</a>` : "on track"}</div></div>
-      <div class="kpi-card"><div class="kpi-label">Critical item failures · 90 d</div><div class="kpi-value" style="color:${critFails ? "var(--red)" : "var(--green)"}">${critFails}</div></div>
+      ${teamRecent.length && !hasCrit ? `<div class="kpi-card"><div class="kpi-label">Average TEAM score · 90 d</div><div class="kpi-value">${avg(teamRecent.map(t => t.sum))} / ${teamRecent[0].max}</div></div>`
+        : `<div class="kpi-card"><div class="kpi-label">Critical item failures · 90 d</div><div class="kpi-value" style="color:${critFails ? "var(--red)" : "var(--green)"}">${critFails}</div></div>`}
       <div class="kpi-card"><div class="kpi-label">Open action items</div><div class="kpi-value">${openActions.length}</div><div class="kpi-sub">${openActions.filter(x => x.due && x.due < today).length} past due</div></div>
     </div>
     <div class="readiness-section" style="margin-bottom:18px">
@@ -365,7 +522,7 @@ function qcDashboardHtml(c) {
       <div class="readiness-section"><h3>Compliance by unit · 90 days</h3>${barList(unitRows, target, "No completed audits in the last 90 days.")}</div>
       <div class="readiness-section"><h3>Lowest-scoring checklist items · 90 days</h3>
         ${weakest.length ? `<div class="hbars">${weakest.map(s => `
-          <div class="hbar-row" data-tip="${escHtml(s.item.text)} — ${s.yes} yes / ${s.no} no">
+          <div class="hbar-row" data-tip="${escHtml(s.item.text)} — ${s.yes} met / ${s.no} not met">
             <div class="hbar-label wide" title="${escHtml(s.item.text)}">${s.item.critical ? '<span class="crit-tag">critical</span> ' : ""}${escHtml(s.item.text)}</div>
             <div class="hbar-track"><div class="hbar-fill${s.pct < target ? " below" : ""}" style="width:${Math.max(s.pct, 1)}%"></div><div class="hbar-target" style="left:${target}%"></div></div>
             <div class="hbar-val">${s.pct}%</div></div>`).join("")}</div>`
@@ -379,12 +536,14 @@ function qcScheduleHtml(c) {
   const filters = [["upcoming", "Upcoming"], ["overdue", "Overdue"], ["completed", "Completed"], ["all", "All"]];
   const today = localDateStr(new Date());
   let list = audits.slice();
-  if (qcScheduleFilter === "upcoming") list = list.filter(a => ["scheduled", "in-progress"].includes(a.status) && a.date >= today);
-  else if (qcScheduleFilter === "overdue") list = list.filter(a => auditDisplayStatus(a).key === "overdue" || (a.status === "in-progress" && a.date < today));
+  const isUpcoming = a => ["scheduled", "in-progress"].includes(a.status) && auditDueBy(a) >= today;
+  const isOverdue = a => ["scheduled", "in-progress"].includes(a.status) && auditDueBy(a) < today;
+  if (qcScheduleFilter === "upcoming") list = list.filter(isUpcoming);
+  else if (qcScheduleFilter === "overdue") list = list.filter(isOverdue);
   else if (qcScheduleFilter === "completed") list = list.filter(a => a.status === "completed");
   list.sort((a, b) => qcScheduleFilter === "completed" || qcScheduleFilter === "all" ? (b.date || "").localeCompare(a.date || "") : (a.date + (a.time || "")).localeCompare(b.date + (b.time || "")));
-  const count = k => k === "all" ? audits.length : k === "upcoming" ? audits.filter(a => ["scheduled", "in-progress"].includes(a.status) && a.date >= today).length
-    : k === "overdue" ? audits.filter(a => auditDisplayStatus(a).key === "overdue" || (a.status === "in-progress" && a.date < today)).length : audits.filter(a => a.status === "completed").length;
+  const count = k => k === "all" ? audits.length : k === "upcoming" ? audits.filter(isUpcoming).length
+    : k === "overdue" ? audits.filter(isOverdue).length : audits.filter(a => a.status === "completed").length;
   return `
     <div class="tab-actions">
       <div class="seg">${filters.map(([k, l]) => `<button class="${qcScheduleFilter === k ? "active" : ""}" onclick="qcScheduleFilter='${k}'; renderCommitteeView()">${l} <span class="pill-count">${count(k)}</span></button>`).join("")}</div>
@@ -394,13 +553,13 @@ function qcScheduleHtml(c) {
       ${list.length ? list.map(a => {
         const st = auditDisplayStatus(a), sc = auditScore(a);
         return `<tr class="clickable" onclick="openAuditModal('${escHtml(a.id)}')">
-          <td style="white-space:nowrap">${formatDate(a.date)}${a.time ? `<div class="report-id">${escHtml(a.time)}</div>` : ""}</td>
+          <td style="white-space:nowrap">${auditWhen(a)}${a.time && !a.weekOf ? `<div class="report-id">${escHtml(a.time)}</div>` : ""}${a.shift ? `<div class="report-id">${escHtml(a.shift)}</div>` : ""}</td>
           <td style="color:var(--text);font-weight:600">${escHtml(auditTemplate(a).name)}</td>
           <td>${escHtml(a.unit || "—")}</td>
-          <td style="font-size:12px">${escHtml(a.assessor || "—")}</td>
+          <td style="font-size:12px">${escHtml([a.assessor, a.observer2].filter(Boolean).join(", ") || "—")}</td>
           <td><span class="badge ${st.cls}">${st.label}</span></td>
           <td>${a.status === "completed" && sc.pct !== null ? `<b style="color:${pctColor(sc.pct, c.target ?? 90)}">${sc.pct}%</b>${sc.criticalFails.length ? ` <span class="crit-tag">${sc.criticalFails.length} critical</span>` : ""}` : "—"}</td>
-          <td style="white-space:nowrap">${a.status === "completed" ? `<button class="btn-xs" onclick="event.stopPropagation(); openAuditModal('${escHtml(a.id)}')">View</button>` : `<button class="btn-xs primary" onclick="event.stopPropagation(); openAuditModal('${escHtml(a.id)}')">${a.status === "in-progress" ? "Continue" : "Start"}</button>`}</td>
+          <td style="white-space:nowrap">${a.status === "completed" ? `<button class="btn-xs" onclick="event.stopPropagation(); openAuditModal('${escHtml(a.id)}')">View</button>` : `<button class="btn-xs primary" onclick="event.stopPropagation(); openAuditModal('${escHtml(a.id)}')">${a.status === "in-progress" ? "Continue" : "Start"}</button> <button class="btn-xs" onclick="event.stopPropagation(); rebookAudit('${escHtml(a.id)}')">Rebook</button>`}</td>
         </tr>`;
       }).join("") : `<tr><td colspan="7" class="empty-state">No audits in this list.</td></tr>`}
     </tbody></table></div>`;
@@ -411,13 +570,18 @@ function qcChecklistsHtml(c) {
   return `
     <div class="tab-actions">
       <p class="view-sub" style="margin:0">The committee's agreed checklists. Paste your existing checklist into the editor — one item per line.</p>
-      <button class="btn-primary" onclick="openTemplateModal()">+ New checklist</button>
+      <div style="display:flex;gap:8px">
+        <select class="filter-select" onchange="if(this.value){addLibraryChecklist(this.value); this.value='';}">
+          <option value="">+ Add from library…</option>${CHECKLIST_LIBRARY.map(l => `<option value="${l.key}">${escHtml(l.name)}</option>`).join("")}
+        </select>
+        <button class="btn-primary" onclick="openTemplateModal()">+ New checklist</button>
+      </div>
     </div>
     ${tpls.length ? `<div class="scenario-cards">${tpls.map(t => {
       const items = t.sections.flatMap(s => s.items);
       const used = getAudits(c.id).filter(a => a.templateId === t.id).length;
       return `<div class="scenario-card">
-        <div class="scenario-card-dept">${t.sections.length} section${t.sections.length !== 1 ? "s" : ""} · ${items.length} items · ${items.filter(i => i.critical).length} critical</div>
+        <div class="scenario-card-dept">${t.sections.length} section${t.sections.length !== 1 ? "s" : ""} · ${items.length} items · ${items.filter(isScored).length} scored${items.filter(i => i.critical).length ? ` · ${items.filter(i => i.critical).length} critical` : ""}</div>
         <div class="scenario-card-title">${escHtml(t.name)}</div>
         <div class="scenario-card-desc">${escHtml(t.description || "")}</div>
         <div class="scenario-card-meta"><span>◎ ${used} audit${used !== 1 ? "s" : ""}</span>${t.updatedAt ? `<span>Updated ${formatDate(t.updatedAt.slice(0, 10))}</span>` : ""}</div>
@@ -427,6 +591,15 @@ function qcChecklistsHtml(c) {
         </div></div>`;
     }).join("")}</div>`
     : `<div class="module-empty"><i class="ti ti-checklist"></i><h3>No checklists yet</h3><p>Add the committee's pre-defined checklist to start auditing.</p></div>`}`;
+}
+
+function addLibraryChecklist(key) {
+  const c = getCommitteeById(currentCommitteeId), l = CHECKLIST_LIBRARY.find(x => x.key === key);
+  if (!c || !l) return;
+  if ((c.templates || []).some(t => t.name === l.name) && !confirm(`"${l.name}" is already in this committee. Add another copy?`)) return;
+  updateCommittee(c.id, { templates: [...(c.templates || []), makeTemplate(l.name, l.description, l.text)] });
+  renderCommitteeView();
+  showToast(`"${l.name}" added.`, "success");
 }
 
 function allActions(c) {
@@ -499,16 +672,19 @@ function qcReportHtml(c) {
   const target = c.target ?? 90;
   const inRange = reportAudits(c);
   const completed = inRange.filter(a => a.status === "completed").sort((a, b) => a.date.localeCompare(b.date));
-  const due = inRange.filter(a => a.date <= localDateStr(new Date()));
+  const due = inRange.filter(a => auditDueBy(a) < localDateStr(new Date()) || a.status === "completed");
   const missed = due.filter(a => a.status !== "completed");
   const scores = completed.map(a => auditScore(a).pct).filter(p => p !== null);
   const comp = avg(scores);
   const critical = completed.flatMap(a => auditScore(a).criticalFails.map(f => ({ ...f, audit: a })));
-  const units = [...new Set([...(c.units || []), ...getAudits(c.id).map(a => a.unit).filter(Boolean)])];
+  const units = [...new Set([...committeeUnits(c), ...getAudits(c.id).map(a => a.unit).filter(Boolean)])];
+  const hasCritical = (c.templates || []).some(t => t.sections.some(sec => sec.items.some(i => i.critical))) || critical.length > 0;
+  const values = valueStats(completed), teams = teamStats(completed);
+  const teamAll = completed.map(a => auditScore(a).team).filter(Boolean);
   const tpl = qcReport.templateId ? (c.templates || []).find(t => t.id === qcReport.templateId) : null;
   const byUnit = {};
   inRange.forEach(a => { const u = a.unit || "—"; const o = byUnit[u] = byUnit[u] || { sched: 0, done: 0, scores: [], crit: 0 };
-    if (a.date <= localDateStr(new Date())) o.sched++;
+    if (auditDueBy(a) < localDateStr(new Date()) || a.status === "completed") o.sched++;
     if (a.status === "completed") { o.done++; const s = auditScore(a); if (s.pct !== null) o.scores.push(s.pct); o.crit += s.criticalFails.length; } });
   const byMonth = {};
   completed.forEach(a => { const k = a.date.slice(0, 7); (byMonth[k] = byMonth[k] || []).push(auditScore(a).pct); });
@@ -546,7 +722,8 @@ function qcReportHtml(c) {
           <div class="kpi-card"><div class="kpi-label">Overall compliance</div><div class="kpi-value" style="color:${pctColor(comp, target)}">${comp === null ? "—" : comp + "%"}</div><div class="kpi-sub">target ${target}% · ${comp === null ? "no data" : comp >= target ? "met ✓" : "not met"}</div></div>
           <div class="kpi-card"><div class="kpi-label">Audits completed</div><div class="kpi-value">${completed.length}</div><div class="kpi-sub">of ${due.length} due in period</div></div>
           <div class="kpi-card"><div class="kpi-label">Schedule adherence</div><div class="kpi-value">${due.length ? Math.round((due.length - missed.length) / due.length * 100) + "%" : "—"}</div><div class="kpi-sub">${missed.length} not done</div></div>
-          <div class="kpi-card"><div class="kpi-label">Critical item failures</div><div class="kpi-value" style="color:${critical.length ? "var(--red)" : "var(--green)"}">${critical.length}</div></div>
+          ${hasCritical ? `<div class="kpi-card"><div class="kpi-label">Critical item failures</div><div class="kpi-value" style="color:${critical.length ? "var(--red)" : "var(--green)"}">${critical.length}</div></div>` : ""}
+          ${teamAll.length ? `<div class="kpi-card"><div class="kpi-label">Average TEAM score</div><div class="kpi-value">${avg(teamAll.map(t => t.sum))} / ${teamAll[0].max}</div><div class="kpi-sub">${teamAll.length} drill${teamAll.length !== 1 ? "s" : ""} scored</div></div>` : ""}
           <div class="kpi-card"><div class="kpi-label">Actions raised / open</div><div class="kpi-value">${raised.length} / ${openActions.length}</div></div>
         </div>
       </div>
@@ -571,7 +748,7 @@ function qcReportHtml(c) {
         const sections = [...new Set(list.map(s => s.section))];
         return `<div class="readiness-section">
           <h3>Item compliance — ${escHtml(tname)}</h3>
-          <table class="readiness-table"><thead><tr><th>Item</th><th>Yes</th><th>No</th><th>N/A</th><th>Compliance</th></tr></thead><tbody>
+          <table class="readiness-table"><thead><tr><th>Item</th><th>Met</th><th>Not met</th><th>N/A</th><th>Compliance</th></tr></thead><tbody>
           ${sections.map(sec => `<tr class="sec-row"><td colspan="5">${escHtml(sec)}</td></tr>` + list.filter(s => s.section === sec).map(s => `<tr>
             <td style="color:var(--text)">${s.item.critical ? '<span class="crit-tag">critical</span> ' : ""}${escHtml(s.item.text)}</td>
             <td>${s.yes}</td><td>${s.no}</td><td>${s.na}</td>
@@ -579,14 +756,30 @@ function qcReportHtml(c) {
           </tbody></table></div>`;
       }).join("")}
 
-      <div class="readiness-section">
+      ${values.map(v => `<div class="readiness-section">
+        <h3>Times &amp; measurements — ${escHtml(v.template)}</h3>
+        <table class="readiness-table"><thead><tr><th>Measure</th><th>Recorded</th><th>Median</th><th>Range</th><th>Target</th><th>Met</th></tr></thead><tbody>
+          ${v.rows.map(r => `<tr><td style="color:var(--text)">${escHtml(r.item.text)}</td><td>${r.n}</td><td><b>${r.median}</b></td><td>${r.range}</td>
+            <td>${r.item.target ? escHtml(targetLabel(r.item)) : "record only"}</td>
+            <td>${r.item.target && r.n ? `<b style="color:${pctColor(r.metPct, target)}">${r.metPct}%</b>` : "—"}</td></tr>`).join("")}
+        </tbody></table></div>`).join("")}
+
+      ${teams.map(t => `<div class="readiness-section">
+        <h3>Scores — ${escHtml(t.template)}</h3>
+        <table class="readiness-table"><thead><tr><th>Behaviour / rating</th><th>Drills scored</th><th>Average</th><th>Scale</th></tr></thead><tbody>
+          ${t.sections.map(sec => `<tr class="sec-row"><td colspan="2">${escHtml(sec.title)}</td><td>${sec.avgTotal !== null ? sec.avgTotal + " / " + sec.max : ""}</td><td></td></tr>` +
+            sec.rows.map(r => `<tr><td style="color:var(--text)">${escHtml(r.item.text)}</td><td>${r.n}</td><td><b>${r.avg ?? "—"}</b></td><td>${r.item.min}–${r.item.max}</td></tr>`).join("")).join("")}
+          ${t.totalAvg !== null ? `<tr class="sec-row"><td colspan="2">Total score (all scored behaviours)</td><td>${t.totalAvg} / ${t.totalMax}</td><td></td></tr>` : ""}
+        </tbody></table></div>`).join("")}
+
+      ${hasCritical ? `<div class="readiness-section">
         <h3>Critical item failures</h3>
         <table class="readiness-table"><thead><tr><th>Date</th><th>Unit</th><th>Checklist</th><th>Item</th><th>Note</th></tr></thead><tbody>
           ${critical.length ? critical.map(f => `<tr><td>${formatDate(f.audit.date)}</td><td>${escHtml(f.audit.unit || "—")}</td><td>${escHtml(auditTemplate(f.audit).name)}</td>
             <td style="color:var(--text)">${escHtml(f.item.text)}</td><td style="font-size:12px">${escHtml((f.audit.itemNotes || {})[f.item.id] || "")}</td></tr>`).join("")
             : `<tr><td colspan="5" style="text-align:center;color:var(--green);padding:16px">✓ No critical failures in this period</td></tr>`}
         </tbody></table>
-      </div>
+      </div>` : ""}
 
       <div class="readiness-section">
         <h3>Open action items</h3>
@@ -600,7 +793,7 @@ function qcReportHtml(c) {
         <h3>Audit log</h3>
         <table class="readiness-table"><thead><tr><th>Date</th><th>Checklist</th><th>Unit</th><th>Assessor</th><th>Status</th><th>Score</th></tr></thead><tbody>
           ${inRange.length ? inRange.slice().sort((a, b) => a.date.localeCompare(b.date)).map(a => { const s = auditScore(a), st = auditDisplayStatus(a); return `<tr>
-            <td>${formatDate(a.date)}</td><td>${escHtml(auditTemplate(a).name)}</td><td>${escHtml(a.unit || "—")}</td><td>${escHtml(a.assessor || a.completedBy || "—")}</td>
+            <td>${auditWhen(a)}</td><td>${escHtml(auditTemplate(a).name)}</td><td>${escHtml(a.unit || "—")}</td><td>${escHtml(a.assessor || a.completedBy || "—")}</td>
             <td><span class="badge ${st.cls}">${st.label}</span></td><td>${a.status === "completed" && s.pct !== null ? s.pct + "%" : "—"}</td></tr>`; }).join("")
             : `<tr><td colspan="6" class="empty-state">No audits in this period.</td></tr>`}
         </tbody></table>
@@ -618,16 +811,77 @@ function qcReportHtml(c) {
     </div>`;
 }
 
+const median = arr => { if (!arr.length) return null; const s = arr.slice().sort((a, b) => a - b), m = Math.floor(s.length / 2); return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
+
+// Number/time items: distribution across completed audits, per checklist.
+function valueStats(audits) {
+  const byTpl = {};
+  audits.forEach(a => {
+    const tpl = auditTemplate(a);
+    (tpl.sections || []).forEach(sec => sec.items.forEach(it => {
+      if (it.type !== "num" && it.type !== "time") return;
+      const v = (a.responses || {})[it.id];
+      const n = v === "na" || v === undefined || v === "" ? null : it.type === "time" ? parseSeconds(v) : parseFloat(v);
+      const t = byTpl[tpl.name] = byTpl[tpl.name] || {};
+      const r = t[it.id] = t[it.id] || { item: it, vals: [], met: 0 };
+      if (n !== null && !isNaN(n)) { r.vals.push(n); if (itemOutcome(it, v) === "yes") r.met++; }
+    }));
+  });
+  const f = (it, x) => x === null ? "—" : it.type === "time" ? fmtSeconds(x) : Math.round(x * 10) / 10;
+  return Object.entries(byTpl).map(([template, items]) => ({
+    template,
+    rows: Object.values(items).map(r => ({ item: r.item, n: r.vals.length, median: f(r.item, median(r.vals)),
+      range: r.vals.length ? `${f(r.item, Math.min(...r.vals))}–${f(r.item, Math.max(...r.vals))}` : "—",
+      metPct: r.vals.length ? Math.round(r.met / r.vals.length * 100) : null }))
+  })).filter(t => t.rows.some(r => r.n));
+}
+
+// Score/rating items (e.g. TEAM): averages per item and per section total.
+function teamStats(audits) {
+  const byTpl = {};
+  audits.forEach(a => {
+    const tpl = auditTemplate(a);
+    const t = byTpl[tpl.name] = byTpl[tpl.name] || { sections: {}, totals: [], totalMax: 0 };
+    let sum = 0, max = 0;
+    (tpl.sections || []).forEach(sec => {
+      let ss = 0, sm = 0, any = false;
+      sec.items.forEach(it => {
+        if (it.type !== "score" && it.type !== "rating") return;
+        const S = t.sections[sec.title] = t.sections[sec.title] || { title: sec.title, items: {}, totals: [], max: 0 };
+        const r = S.items[it.id] = S.items[it.id] || { item: it, vals: [] };
+        const v = (a.responses || {})[it.id];
+        if (v === undefined || v === "" || v === "na") return;
+        r.vals.push(+v);
+        if (it.type === "score") { ss += +v; sm += it.max; any = true; }
+      });
+      if (any) { const S = t.sections[sec.title]; S.totals.push(ss); S.max = Math.max(S.max, sm); sum += ss; max += sm; }
+    });
+    if (max) { t.totals.push(sum); t.totalMax = Math.max(t.totalMax, max); }
+  });
+  const r1 = x => x === null ? null : Math.round(x * 10) / 10;
+  const mean = arr => arr.length ? arr.reduce((a, b) => a + b, 0) / arr.length : null;
+  return Object.entries(byTpl).map(([template, t]) => ({
+    template,
+    sections: Object.values(t.sections).map(S => ({ title: S.title, max: S.max, avgTotal: S.totals.length && S.max ? r1(mean(S.totals)) : null,
+      rows: Object.values(S.items).map(r => ({ item: r.item, n: r.vals.length, avg: r1(mean(r.vals)) })) })),
+    totalAvg: t.totals.length ? r1(mean(t.totals)) : null, totalMax: t.totalMax
+  })).filter(t => t.sections.some(s => s.rows.some(r => r.n)));
+}
+
 function exportQcCsv() {
   const c = getCommitteeById(currentCommitteeId);
   if (!c) return;
-  const rows = [["Audit ID", "Date", "Time", "Unit", "Checklist", "Assessor", "Status", "Audit score %", "Section", "Item", "Critical", "Response", "Item note"]];
+  const rows = [["Audit ID", "Date", "Week of (unannounced)", "Time", "Unit", "Shift", "Checklist", "Observer 1", "Observer 2", "Status", "Audit score %", "Section", "Item", "Type", "Target", "Critical", "Response", "Met target", "Item note"]];
   reportAudits(c).sort((a, b) => a.date.localeCompare(b.date)).forEach(a => {
     const tpl = auditTemplate(a), sc = auditScore(a);
-    const base = [a.id, a.date, a.time || "", a.unit || "", tpl.name, a.assessor || a.completedBy || "", a.status, sc.pct ?? ""];
+    const base = [a.id, a.date, a.weekOf ? "yes" : "", a.time || "", a.unit || "", a.shift || "", tpl.name, a.assessor || a.completedBy || "", a.observer2 || "", a.status, sc.pct ?? ""];
     const its = (tpl.sections || []).flatMap(sec => sec.items.map(it => [sec.title, it]));
-    if (!its.length || a.status !== "completed") { rows.push([...base, "", "", "", "", ""]); return; }
-    its.forEach(([sec, it]) => rows.push([...base, sec, it.text, it.critical ? "yes" : "", (a.responses || {})[it.id] ?? "", (a.itemNotes || {})[it.id] || ""]));
+    if (!its.length || a.status !== "completed") { rows.push([...base, "", "", "", "", "", "", "", ""]); return; }
+    its.forEach(([sec, it]) => {
+      const v = (a.responses || {})[it.id];
+      const o = isScored(it) ? itemOutcome(it, v) : null;
+      rows.push([...base, sec, it.text, typeLabel(it), it.target ? targetLabel(it) : "", it.critical ? "yes" : "", v ?? "", o === "yes" ? "yes" : o === "no" ? "no" : o === "na" ? "n/a" : "", (a.itemNotes || {})[it.id] || ""]);
+    });
   });
   downloadCsv(`${(c.code || c.name).replace(/[^\w-]+/g, "_")}-audits-${qcReport.from}_to_${qcReport.to}.csv`, rows);
 }
@@ -646,6 +900,9 @@ function openCommitteeModal(id = null) {
   document.getElementById("qcChair").value = c?.chair || "";
   document.getElementById("qcMembers").value = (c?.members || []).join("\n");
   document.getElementById("qcUnits").value = (c?.units || []).join("\n");
+  const hasAreas = !!(c?.areas && c.areas.length);
+  document.getElementById("qcUnits").disabled = hasAreas;
+  document.getElementById("qcUnitsHint").textContent = hasAreas ? "managed in the Areas tab" : "one per line, or use the Areas tab";
   document.getElementById("qcDesc").value = c?.description || "";
   document.getElementById("qcScheduleNote").value = c?.scheduleNote || "";
   document.getElementById("qcDeleteBtn").style.display = c ? "" : "none";
@@ -658,7 +915,7 @@ function applyCommitteeStarter() {
   document.getElementById("qcName").value = s.name;
   document.getElementById("qcCode").value = s.code;
   document.getElementById("qcTarget").value = s.target;
-  document.getElementById("qcUnits").value = s.units.join("\n");
+  document.getElementById("qcUnits").value = s.areas.map(a => a.name).join("\n");
   document.getElementById("qcDesc").value = s.description;
   document.getElementById("qcScheduleNote").value = s.scheduleNote;
 }
@@ -672,20 +929,25 @@ function saveCommitteeForm() {
     name, code: document.getElementById("qcCode").value.trim(),
     target: isNaN(t) ? 90 : Math.min(100, Math.max(0, t)),
     chair: document.getElementById("qcChair").value.trim(),
-    members: lines("qcMembers"), units: lines("qcUnits"),
+    members: lines("qcMembers"),
     description: document.getElementById("qcDesc").value.trim(),
     scheduleNote: document.getElementById("qcScheduleNote").value.trim()
   };
+  const existingC = _editingCommitteeId ? getCommitteeById(_editingCommitteeId) : null;
+  if (!(existingC?.areas && existingC.areas.length)) data.units = lines("qcUnits");
   if (_editingCommitteeId) {
     updateCommittee(_editingCommitteeId, data);
     showToast("Committee updated.", "success");
   } else {
     const starter = COMMITTEE_STARTERS[document.getElementById("qcStarter").value];
-    const templates = starter ? starter.templates.map(t => makeTemplate(t.name, t.description, t.text)) : [];
-    const c = addCommittee({ id: uid("QC"), ...data, templates, auditYears: [], createdAt: new Date().toISOString(), createdBy: loadIdentity()?.name || null });
+    const templates = starter ? starter.templates.map(k => CHECKLIST_LIBRARY.find(l => l.key === k)).filter(Boolean).map(l => makeTemplate(l.name, l.description, l.text)) : [];
+    const areas = starter?.areas ? starter.areas.map(a => ({ ...a })) : [];
+    if (areas.length) data.units = areas.map(a => a.name);
+    const c = addCommittee({ id: uid("QC"), ...data, areas, templates, auditYears: [], createdAt: new Date().toISOString(), createdBy: loadIdentity()?.name || null });
     currentCommitteeId = c.id;
     committeeTab = templates.length ? "checklists" : "checklists";
-    showToast(starter ? "Committee created with starter checklists — edit them to match yours." : "Committee created.", "success");
+    if (areas.length) committeeTab = "areas";
+    showToast(starter ? "Committee created with the approved checklist and area register — confirm the starter areas." : "Committee created.", "success");
   }
   closeModal("committeeModal");
   renderModuleNav();
@@ -725,8 +987,19 @@ function renderTemplatePreview() {
   const n = secs.reduce((a, s) => a + s.items.length, 0);
   document.getElementById("tplPreview").innerHTML = secs.length ? `<div class="tpl-count">${secs.length} section${secs.length !== 1 ? "s" : ""} · ${n} item${n !== 1 ? "s" : ""}</div>` + secs.map(s => `
     <div class="tpl-sec">${escHtml(s.title)}</div>
-    ${s.items.map(it => `<div class="tpl-item">${it.critical ? '<span class="crit-tag">critical</span>' : ""}<span>${escHtml(it.text)}</span><span class="tpl-type">${it.type === "yn" ? "Yes / No / N/A" : it.type === "num" ? "Number" : "Text"}</span></div>`).join("")}`).join("")
+    ${s.note ? `<div class="tpl-note">${escHtml(s.note)}</div>` : ""}
+    ${s.items.map(it => `<div class="tpl-item">${it.critical ? '<span class="crit-tag">critical</span>' : ""}<span>${escHtml(it.text)}${it.hint ? `<small>${escHtml(it.hint)}</small>` : ""}</span><span class="tpl-type">${typeLabel(it)}</span></div>`).join("")}`).join("")
     : `<p class="empty-note">Nothing to preview yet.</p>`;
+}
+
+function typeLabel(it) {
+  if (it.type === "yn") return "Yes / No / N/A";
+  if (it.type === "text") return "Text";
+  if (it.type === "choice") return it.options.join(" / ");
+  if (it.type === "score") return `Score ${it.min}–${it.max}`;
+  if (it.type === "rating") return `Rating ${it.min}–${it.max}`;
+  const w = it.type === "time" ? "Time mm:ss" : "Number";
+  return it.target ? `${w} · target ${targetLabel(it)}` : `${w} · record only`;
 }
 
 function saveTemplateForm() {
@@ -761,13 +1034,19 @@ function openScheduleAuditModal(templateId = "") {
   if (!(c.templates || []).length) { showToast("Add a checklist first.", "error"); committeeTab = "checklists"; renderCommitteeView(); return; }
   document.getElementById("schTemplate").innerHTML = c.templates.map(t => `<option value="${escHtml(t.id)}">${escHtml(t.name)}</option>`).join("");
   if (templateId) document.getElementById("schTemplate").value = templateId;
-  const units = c.units?.length ? c.units : ["General"];
+  const units = committeeUnits(c).length ? committeeUnits(c) : ["General"];
   document.getElementById("schUnits").innerHTML = units.map(u => `<label class="sch-unit"><input type="checkbox" value="${escHtml(u)}" onchange="updateSchedulePreview()"> ${escHtml(u)}</label>`).join("") +
     `<label class="sch-unit sch-all"><input type="checkbox" onchange="document.querySelectorAll('#schUnits input[value]').forEach(i => i.checked = this.checked); updateSchedulePreview()"> <b>All units</b></label>`;
   const today = localDateStr(new Date());
   document.getElementById("schStart").value = today;
   document.getElementById("schEnd").value = addMonths(today, 6);
-  document.getElementById("schFreq").value = "monthly";
+  document.getElementById("schFreq").value = (c.areas || []).length ? "spread-quarter" : "monthly";
+  if ((c.areas || []).length) {
+    const t = new Date(), q = Math.floor(t.getMonth() / 3) + 1;
+    const ns = new Date(t.getFullYear() + (q === 4 ? 1 : 0), (q % 4) * 3, 1);
+    document.getElementById("schStart").value = localDateStr(ns);
+    document.getElementById("schEnd").value = addDays(addMonths(localDateStr(ns), 3), -1);
+  }
   document.getElementById("schAssessor").value = "";
   updateSchedulePreview();
   document.getElementById("scheduleAuditModal").classList.add("open");
@@ -778,6 +1057,7 @@ function scheduleDates() {
   const freq = document.getElementById("schFreq").value;
   if (!start) return [];
   if (freq === "once") return [start];
+  if (freq === "spread-quarter") return [];
   if (!end || end < start) return [start];
   const out = [];
   for (let i = 0, d = start; d <= end && i < 120; i++) {
@@ -787,10 +1067,41 @@ function scheduleDates() {
   return out;
 }
 
+// One drill per unit per quarter, each unit assigned its own week, spread evenly
+// across the quarter's weeks (Sunday starts). The exact day stays unannounced.
+function spreadPlan(units) {
+  const start = document.getElementById("schStart").value, end = document.getElementById("schEnd").value;
+  if (!start || !end || end < start || !units.length) return [];
+  const plan = [];
+  let qs = start.slice(0, 5) + String(Math.floor((+start.slice(5, 7) - 1) / 3) * 3 + 1).padStart(2, "0") + "-01";
+  for (let guard = 0; qs <= end && guard < 12; guard++) {
+    const qe = addDays(addMonths(qs, 3), -1);
+    const from = qs < start ? start : qs, to = qe > end ? end : qe;
+    const weeks = [];
+    let d = addDays(from, (7 - new Date(from + "T00:00:00").getDay()) % 7); // first Sunday on/after
+    for (; d <= to; d = addDays(d, 7)) if (addDays(d, 6) <= qe) weeks.push(d);
+    if (!weeks.length) weeks.push(from);
+    units.forEach((u, i) => plan.push({ unit: u, date: weeks[Math.floor(i * weeks.length / units.length)], weekOf: true }));
+    qs = addMonths(qs, 3);
+  }
+  return plan;
+}
+
 function updateSchedulePreview() {
+  const freq = document.getElementById("schFreq").value;
+  const unitsSel = [...document.querySelectorAll("#schUnits input[value]:checked")].map(i => i.value);
+  document.getElementById("schEnd").disabled = freq === "once";
+  document.getElementById("schTimeWrap").style.display = freq === "spread-quarter" ? "none" : "";
+  if (freq === "spread-quarter") {
+    const plan = spreadPlan(unitsSel);
+    const quarters = new Set(plan.map(p => p.date.slice(0, 4) + "Q" + (Math.floor((+p.date.slice(5, 7) - 1) / 3) + 1))).size;
+    document.getElementById("schPreview").innerHTML = unitsSel.length
+      ? `This will schedule <b>${plan.length}</b> drill${plan.length !== 1 ? "s" : ""}: each of ${unitsSel.length} area${unitsSel.length !== 1 ? "s" : ""} once per quarter (${quarters} quarter${quarters !== 1 ? "s" : ""}), each given its own week. Only the week is set, so the exact day stays unannounced.`
+      : "Select at least one unit.";
+    return;
+  }
   const dates = scheduleDates();
-  const units = document.querySelectorAll("#schUnits input[value]:checked").length;
-  document.getElementById("schEnd").disabled = document.getElementById("schFreq").value === "once";
+  const units = unitsSel.length;
   document.getElementById("schPreview").innerHTML = units
     ? `This will schedule <b>${dates.length * units}</b> audit${dates.length * units !== 1 ? "s" : ""}: ${units} unit${units !== 1 ? "s" : ""} × ${dates.length} date${dates.length !== 1 ? "s" : ""}${dates.length > 1 ? ` (${formatDate(dates[0])} → ${formatDate(dates[dates.length - 1])})` : dates[0] ? ` on ${formatDate(dates[0])}` : ""}.`
     : "Select at least one unit.";
@@ -800,7 +1111,7 @@ function saveScheduledAudits() {
   const c = getCommitteeById(currentCommitteeId);
   const units = [...document.querySelectorAll("#schUnits input[value]:checked")].map(i => i.value);
   const dates = scheduleDates();
-  if (!units.length || !dates.length) { showToast("Choose at least one unit and a date.", "error"); return; }
+  if (!units.length || (!dates.length && document.getElementById("schFreq").value !== "spread-quarter")) { showToast("Choose at least one unit and a date.", "error"); return; }
   const user = loadIdentity()?.name || null;
   const base = {
     committeeId: c.id, templateId: document.getElementById("schTemplate").value,
@@ -808,7 +1119,9 @@ function saveScheduledAudits() {
     status: "scheduled", responses: {}, itemNotes: {}, actions: [], createdAt: new Date().toISOString(), createdBy: user
   };
   const audits = [];
-  dates.forEach(d => units.forEach(u => audits.push({ ...base, id: uid("AUD"), date: d, unit: u })));
+  if (document.getElementById("schFreq").value === "spread-quarter") {
+    spreadPlan(units).forEach(p => audits.push({ ...base, time: "", id: uid("AUD"), date: p.date, unit: p.unit, weekOf: true }));
+  } else dates.forEach(d => units.forEach(u => audits.push({ ...base, id: uid("AUD"), date: d, unit: u })));
   addAuditsBulk(c.id, audits);
   closeModal("scheduleAuditModal");
   qcScheduleFilter = "upcoming"; committeeTab = "schedule";
@@ -822,7 +1135,7 @@ function startAuditNow() {
   const now = new Date();
   _auditDraft = {
     id: uid("AUD"), committeeId: c.id, templateId: c.templates[0].id,
-    date: localDateStr(now), time: now.toTimeString().slice(0, 5), unit: c.units?.[0] || "",
+    date: localDateStr(now), time: now.toTimeString().slice(0, 5), unit: committeeUnits(c)[0] || "",
     assessor: loadIdentity()?.name || "", status: "in-progress", responses: {}, itemNotes: {}, actions: [],
     createdAt: now.toISOString(), createdBy: loadIdentity()?.name || null, _new: true
   };
@@ -843,43 +1156,87 @@ function openAuditModal(id) {
   document.getElementById("auditModal").classList.add("open");
 }
 
+function auditItemControl(it, a, locked) {
+  const v = (a.responses || {})[it.id];
+  const dis = locked ? "disabled" : "";
+  const id = escHtml(it.id);
+  const isNA = v === "na";
+  const naBtn = `<button class="na-mini${isNA ? " on" : ""}" ${dis} onclick="toggleItemNA('${id}')" title="Not applicable">N/A</button>`;
+  if (it.type === "yn") {
+    const on = x => v === x ? " on" : "";
+    return `<div class="ynna">
+      <button class="yes${on("yes")}" ${dis} onclick="setAuditResponse('${id}','yes', this)">Yes</button>
+      <button class="no${on("no")}" ${dis} onclick="setAuditResponse('${id}','no', this)">No</button>
+      <button class="na${on("na")}" ${dis} onclick="setAuditResponse('${id}','na', this)">N/A</button></div>`;
+  }
+  if (it.type === "score" || it.type === "choice") {
+    const opts = it.type === "score" ? Array.from({ length: it.max - it.min + 1 }, (_, i) => String(it.min + i)) : it.options;
+    return `<div class="ynna seg-opts${it.type === "score" ? " score" : ""}">${opts.map(o =>
+      `<button class="${v === o ? "on" : ""}" ${dis} onclick="setAuditChoice('${id}', ${escHtml(JSON.stringify(o))}, this)">${escHtml(o)}</button>`).join("")}</div>${naBtn}`;
+  }
+  if (it.type === "rating") {
+    return `<select class="audit-rating" ${dis} onchange="setAuditValue('${id}', this.value)"><option value="">—</option>${Array.from({ length: it.max - it.min + 1 }, (_, i) => it.min + i)
+      .map(n => `<option${String(n) === v ? " selected" : ""}>${n}</option>`).join("")}</select>${naBtn}`;
+  }
+  if (it.type === "time" || it.type === "num") {
+    const o = itemOutcome(it, v);
+    return `<input type="text" inputmode="${it.type === "time" ? "numeric" : "decimal"}" class="audit-num" placeholder="${it.type === "time" ? "mm:ss" : "value"}"
+        value="${isNA ? "" : escHtml(v ?? "")}" ${dis || (isNA ? "disabled" : "")} oninput="setAuditValue('${id}', this.value)" onblur="normaliseTimeInput(this, '${id}', '${it.type}')">
+      ${it.target ? `<span class="target-pill ${o === "yes" ? "met" : o === "no" ? "missed" : ""}" data-target-for="${id}">${o === "yes" ? "✓ " : o === "no" ? "✗ " : ""}${escHtml(targetLabel(it))}</span>` : ""}${naBtn}`;
+  }
+  return `<textarea class="audit-txt" rows="2" ${dis} oninput="_auditDraft.responses['${id}']=this.value">${escHtml(v ?? "")}</textarea>`;
+}
+
+function areaCardHtml(c, a) {
+  const ar = (c.areas || []).find(x => x.name === a.unit);
+  if (!ar) return "";
+  const f = (l, v) => v ? `<div><label>${l}</label><span>${escHtml(v)}</span></div>` : "";
+  return `<div class="area-card">
+    <div class="area-card-head"><span class="svc-chip qc-chip">${escHtml(ar.code || "Area")}</span> ${escHtml(ar.name)}${ar.silent === "Yes" ? ' <span class="crit-tag" style="border-color:var(--purple);color:var(--purple)">silent code unit</span>' : ""}</div>
+    ${ar.scenario ? `<div class="area-scenario"><b>Scenario:</b> ${escHtml(ar.scenario)}</div>` : ""}
+    <div class="area-grid">${f("Type", ar.type)}${f("Population", ar.population)}${f("Code type", ar.codeType)}${f("First responder", ar.firstResponder)}${f("Level", ar.level)}${f("Hours", ar.hours)}${f("Nearest crash cart / AED", ar.cart)}${f("Unit leader", ar.leader)}${f("Contact", ar.contact)}</div>
+  </div>`;
+}
+
 function renderAuditModal() {
   const a = _auditDraft, c = getCommitteeById(a.committeeId);
   const locked = a.status === "completed";
   const tpl = auditTemplate(a);
-  const units = [...new Set([...(c.units || []), a.unit].filter(Boolean))];
+  const units = [...new Set([...committeeUnits(c), a.unit].filter(Boolean))];
   // Carried-forward actions: still-open actions from earlier audits of this unit.
   const carried = getAudits(c.id).filter(x => x.id !== a.id && x.unit === a.unit && (x.date || "") <= (a.date || ""))
     .flatMap(x => (x.actions || []).filter(y => y.status !== "done").map(y => ({ ...y, audit: x })));
   document.getElementById("auditModalTitle").textContent = `${tpl.name}${a.unit ? " — " + a.unit : ""}`;
-  const resp = (id, v) => (a.responses || {})[id] === v ? " on" : "";
+  const dis = locked ? "disabled" : "";
   document.getElementById("auditModalBody").innerHTML = `
     ${locked ? `<div class="audit-locked">✓ Completed ${a.completedAt ? new Date(a.completedAt).toLocaleString("en-GB") : ""}${a.completedBy ? " by " + escHtml(a.completedBy) : ""}.
       <a class="link" onclick="reopenAudit()">Re-open to edit</a></div>` : ""}
+    ${a.weekOf && !locked ? `<div class="audit-weekof">Scheduled for the <b>week of ${formatDate(a.date)}</b> (unannounced drill). Set the actual drill date below when you run it.</div>` : ""}
     <div class="form-grid audit-head">
-      <div class="form-group"><label>Date</label><input type="date" value="${escHtml(a.date)}" ${locked ? "disabled" : ""} onchange="_auditDraft.date=this.value; renderAuditModal()"></div>
-      <div class="form-group"><label>Time</label><input type="time" value="${escHtml(a.time || "")}" ${locked ? "disabled" : ""} onchange="_auditDraft.time=this.value"></div>
-      <div class="form-group"><label>Unit / area</label><select ${locked ? "disabled" : ""} onchange="_auditDraft.unit=this.value; renderAuditModal()">${units.map(u => `<option${u === a.unit ? " selected" : ""}>${escHtml(u)}</option>`).join("")}</select></div>
-      <div class="form-group"><label>Assessor</label><input type="text" value="${escHtml(a.assessor || "")}" ${locked ? "disabled" : ""} oninput="_auditDraft.assessor=this.value"></div>
+      <div class="form-group"><label>${a.weekOf ? "Drill date" : "Date"}</label><input type="date" value="${escHtml(a.date)}" ${dis} onchange="_auditDraft.date=this.value; _auditDraft.weekOf=false; renderAuditModal()"></div>
+      <div class="form-group"><label>Time</label><input type="time" value="${escHtml(a.time || "")}" ${dis} onchange="_auditDraft.time=this.value"></div>
+      <div class="form-group"><label>Unit / area</label><select ${dis} onchange="_auditDraft.unit=this.value; renderAuditModal()">${units.map(u => `<option${u === a.unit ? " selected" : ""}>${escHtml(u)}</option>`).join("")}</select></div>
+      <div class="form-group"><label>Shift</label><input type="text" list="shiftOptions" value="${escHtml(a.shift || "")}" ${dis} oninput="_auditDraft.shift=this.value" placeholder="Day / Evening / Night"></div>
+      <div class="form-group"><label>Observer 1 / assessor</label><input type="text" value="${escHtml(a.assessor || "")}" ${dis} oninput="_auditDraft.assessor=this.value"></div>
+      <div class="form-group"><label>Observer 2</label><input type="text" value="${escHtml(a.observer2 || "")}" ${dis} oninput="_auditDraft.observer2=this.value"></div>
       ${!locked && !a.snapshot ? `<div class="form-group span2"><label>Checklist</label><select onchange="_auditDraft.templateId=this.value; renderAuditModal()">${(c.templates || []).map(t => `<option value="${escHtml(t.id)}"${t.id === a.templateId ? " selected" : ""}>${escHtml(t.name)}</option>`).join("")}</select></div>` : ""}
     </div>
+    <datalist id="shiftOptions"><option>Day</option><option>Evening</option><option>Night</option><option>Weekend</option></datalist>
+    ${areaCardHtml(c, a)}
     ${!locked ? `<div class="audit-quick"><button class="btn-xs" onclick="markAllUnanswered('na')">Mark unanswered as N/A</button></div>` : ""}
     ${(tpl.sections || []).map(sec => `
       <div class="audit-sec">
-        <div class="audit-sec-title">${escHtml(sec.title)}<span class="audit-sec-score" data-sec="${escHtml(sec.id)}"></span></div>
+        <div class="audit-sec-title"><span>${escHtml(sec.title)}</span>
+          <span class="audit-sec-right"><span class="audit-sec-score" data-sec="${escHtml(sec.id)}"></span>
+          ${!locked ? `<button class="btn-xs" onclick="toggleSectionNA('${escHtml(sec.id)}')" title="Mark the whole section not applicable">Section N/A</button>` : ""}</span></div>
+        ${sec.note ? `<div class="audit-sec-note">${escHtml(sec.note)}</div>` : ""}
         ${sec.items.map(it => `
-          <div class="audit-item${it.critical ? " critical" : ""}" data-item="${escHtml(it.id)}">
-            <div class="audit-item-text">${it.critical ? '<span class="crit-tag">critical</span> ' : ""}${escHtml(it.text)}</div>
-            <div class="audit-item-ctl">
-              ${it.type === "yn" ? `<div class="ynna">
-                  <button class="yes${resp(it.id, "yes")}" ${locked ? "disabled" : ""} onclick="setAuditResponse('${escHtml(it.id)}','yes', this)">Yes</button>
-                  <button class="no${resp(it.id, "no")}" ${locked ? "disabled" : ""} onclick="setAuditResponse('${escHtml(it.id)}','no', this)">No</button>
-                  <button class="na${resp(it.id, "na")}" ${locked ? "disabled" : ""} onclick="setAuditResponse('${escHtml(it.id)}','na', this)">N/A</button></div>`
-                : it.type === "num" ? `<input type="number" class="audit-num" value="${escHtml((a.responses || {})[it.id] ?? "")}" ${locked ? "disabled" : ""} oninput="_auditDraft.responses['${escHtml(it.id)}']=this.value">`
-                : `<input type="text" class="audit-txt" value="${escHtml((a.responses || {})[it.id] ?? "")}" ${locked ? "disabled" : ""} oninput="_auditDraft.responses['${escHtml(it.id)}']=this.value">`}
-              ${it.type === "yn" ? `<button class="btn-icon${(a.itemNotes || {})[it.id] ? " has-comment" : ""}" title="Add a note" ${locked && !(a.itemNotes || {})[it.id] ? "disabled" : ""} onclick="this.closest('.audit-item').classList.toggle('show-note')">💬</button>` : ""}
+          <div class="audit-item${it.critical ? " critical" : ""}${(a.responses || {})[it.id] === "na" ? " is-na" : ""}${it.type === "text" ? " is-text" : ""}" data-item="${escHtml(it.id)}">
+            <div class="audit-item-text">${it.critical ? '<span class="crit-tag">critical</span> ' : ""}${escHtml(it.text)}${it.hint ? `<div class="audit-hint">${escHtml(it.hint)}</div>` : ""}</div>
+            <div class="audit-item-ctl">${auditItemControl(it, a, locked)}
+              ${it.type !== "text" ? `<button class="btn-icon${(a.itemNotes || {})[it.id] ? " has-comment" : ""}" title="Add a note" ${locked && !(a.itemNotes || {})[it.id] ? "disabled" : ""} onclick="this.closest('.audit-item').classList.toggle('show-note')">💬</button>` : ""}
             </div>
-            ${it.type === "yn" ? `<input type="text" class="audit-note" placeholder="Note / observation…" value="${escHtml((a.itemNotes || {})[it.id] || "")}" ${locked ? "disabled" : ""} oninput="_auditDraft.itemNotes['${escHtml(it.id)}']=this.value">` : ""}
+            ${it.type !== "text" ? `<input type="text" class="audit-note" placeholder="Note / observation…" value="${escHtml((a.itemNotes || {})[it.id] || "")}" ${dis} oninput="_auditDraft.itemNotes['${escHtml(it.id)}']=this.value">` : ""}
           </div>`).join("")}
       </div>`).join("")}
     <div class="section-divider">Carried forward — open actions for ${escHtml(a.unit || "this unit")} <span class="badge-auto">from earlier audits</span></div>
@@ -890,7 +1247,7 @@ function renderAuditModal() {
     <div class="section-divider">Action items from this audit</div>
     <div id="auditActions">${(a.actions || []).map((x, i) => auditActionRow(x, i, locked)).join("")}</div>
     ${!locked ? `<button class="btn-xs add-gap-below" onclick="_auditDraft.actions.push({id:uid('ACT'),text:'',owner:'',due:'',status:'open'}); renderAuditModal()">+ Add action</button>` : ""}
-    <div class="form-group" style="margin-top:16px"><label>Overall notes</label><textarea rows="3" ${locked ? "disabled" : ""} oninput="_auditDraft.notes=this.value">${escHtml(a.notes || "")}</textarea></div>`;
+    <div class="form-group" style="margin-top:16px"><label>Overall notes</label><textarea rows="3" ${dis} oninput="_auditDraft.notes=this.value">${escHtml(a.notes || "")}</textarea></div>`;
   document.getElementById("auditSaveBtn").style.display = locked ? "none" : "";
   document.getElementById("auditCompleteBtn").style.display = locked ? "none" : "";
   updateAuditLiveScore();
@@ -899,25 +1256,77 @@ function renderAuditModal() {
 function auditActionRow(x, i, locked) {
   return `<div class="action-row">
     <input type="text" placeholder="What needs to happen…" value="${escHtml(x.text)}" ${locked ? "disabled" : ""} oninput="_auditDraft.actions[${i}].text=this.value">
-    <input type="text" placeholder="Owner" value="${escHtml(x.owner || "")}" ${locked ? "disabled" : ""} oninput="_auditDraft.actions[${i}].owner=this.value">
+    <input type="text" placeholder="Owner (role)" value="${escHtml(x.owner || "")}" ${locked ? "disabled" : ""} oninput="_auditDraft.actions[${i}].owner=this.value">
     <input type="date" value="${escHtml(x.due || "")}" ${locked ? "disabled" : ""} onchange="_auditDraft.actions[${i}].due=this.value">
     ${locked ? `<span class="badge ${x.status === "done" ? "badge-completed" : "badge-open"}">${x.status === "done" ? "closed" : "open"}</span>` : `<button class="btn-icon danger" onclick="_auditDraft.actions.splice(${i},1); renderAuditModal()">✕</button>`}
   </div>`;
 }
 
+function _findItem(itemId) {
+  for (const sec of auditTemplate(_auditDraft).sections) { const it = sec.items.find(i => i.id === itemId); if (it) return it; }
+  return null;
+}
+
 function setAuditResponse(itemId, v, btn) {
-  _auditDraft.responses = _auditDraft.responses || {};
-  _auditDraft.responses[itemId] = _auditDraft.responses[itemId] === v ? undefined : v; // click again to clear
-  if (_auditDraft.responses[itemId] === undefined) delete _auditDraft.responses[itemId];
+  const r = _auditDraft.responses;
+  if (r[itemId] === v) delete r[itemId]; else r[itemId] = v; // click again to clear
   btn.parentElement.querySelectorAll("button").forEach(b => b.classList.remove("on"));
-  if (_auditDraft.responses[itemId]) btn.classList.add("on");
-  if (v === "no") btn.closest(".audit-item").classList.add("show-note");
+  if (r[itemId]) btn.classList.add("on");
+  const row = btn.closest(".audit-item");
+  row.classList.toggle("is-na", r[itemId] === "na");
+  if (r[itemId] === "no") row.classList.add("show-note");
   updateAuditLiveScore();
+}
+
+function setAuditChoice(itemId, v, btn) {
+  const r = _auditDraft.responses;
+  if (r[itemId] === v) delete r[itemId]; else r[itemId] = v;
+  btn.parentElement.querySelectorAll("button").forEach(b => b.classList.remove("on"));
+  if (r[itemId]) btn.classList.add("on");
+  updateAuditLiveScore();
+}
+
+function setAuditValue(itemId, v) {
+  if (v === "" || v === null) delete _auditDraft.responses[itemId]; else _auditDraft.responses[itemId] = v;
+  const it = _findItem(itemId);
+  const pill = document.querySelector(`[data-target-for="${itemId}"]`);
+  if (it && pill) {
+    const o = itemOutcome(it, _auditDraft.responses[itemId]);
+    pill.className = `target-pill ${o === "yes" ? "met" : o === "no" ? "missed" : ""}`;
+    pill.textContent = (o === "yes" ? "✓ " : o === "no" ? "✗ " : "") + targetLabel(it);
+    if (o === "no") pill.closest(".audit-item").classList.add("show-note");
+  }
+  updateAuditLiveScore();
+}
+
+// Accept "75", "1:15" or "01:15" and show it as m:ss.
+function normaliseTimeInput(input, itemId, type) {
+  if (type !== "time" || !input.value.trim()) return;
+  const s = parseSeconds(input.value);
+  if (s === null) { input.classList.add("invalid"); return; }
+  input.classList.remove("invalid");
+  input.value = fmtSeconds(s);
+  setAuditValue(itemId, input.value);
+}
+
+function toggleItemNA(itemId) {
+  const r = _auditDraft.responses;
+  if (r[itemId] === "na") delete r[itemId]; else r[itemId] = "na";
+  renderAuditModal();
+}
+
+function toggleSectionNA(secId) {
+  const sec = auditTemplate(_auditDraft).sections.find(s => s.id === secId);
+  if (!sec) return;
+  const items = sec.items.filter(i => i.type !== "text");
+  const allNA = items.every(i => _auditDraft.responses[i.id] === "na");
+  items.forEach(i => { if (allNA) delete _auditDraft.responses[i.id]; else _auditDraft.responses[i.id] = "na"; });
+  renderAuditModal();
 }
 
 function markAllUnanswered(v) {
   auditTemplate(_auditDraft).sections.forEach(s => s.items.forEach(it => {
-    if (it.type === "yn" && !_auditDraft.responses[it.id]) _auditDraft.responses[it.id] = v;
+    if (it.type !== "text" && (_auditDraft.responses[it.id] === undefined || _auditDraft.responses[it.id] === "")) _auditDraft.responses[it.id] = v;
   }));
   renderAuditModal();
 }
@@ -928,13 +1337,19 @@ function updateAuditLiveScore() {
   tpl.sections.forEach(sec => {
     const el = document.querySelector(`.audit-sec-score[data-sec="${sec.id}"]`);
     if (!el) return;
-    let y = 0, n = 0;
-    sec.items.forEach(it => { const v = (a.responses || {})[it.id]; if (it.type === "yn") { if (v === "yes") y++; else if (v === "no") n++; } });
-    el.textContent = y + n ? `${Math.round(y / (y + n) * 100)}%` : "";
+    let y = 0, n = 0, ss = 0, sm = 0;
+    sec.items.forEach(it => {
+      const v = (a.responses || {})[it.id];
+      if (it.type === "score") { if (v !== undefined && v !== "na") { ss += +v; sm += it.max; } return; }
+      const o = isScored(it) ? itemOutcome(it, v) : null;
+      if (o === "yes") y++; else if (o === "no") n++;
+    });
+    el.textContent = sm ? `${ss} / ${sm}` : y + n ? `${Math.round(y / (y + n) * 100)}%` : "";
   });
   document.getElementById("auditLiveScore").innerHTML = `
     <span style="color:${pctColor(sc.pct, c.target ?? 90)};font-weight:700">${sc.pct === null ? "—" : sc.pct + "%"}</span> compliance
-    · ${sc.yes} yes · ${sc.no} no · ${sc.na} N/A${sc.unanswered ? ` · <b>${sc.unanswered} unanswered</b>` : ""}
+    · ${sc.yes} met · ${sc.no} not met · ${sc.na} N/A${sc.unanswered ? ` · <b>${sc.unanswered} unanswered</b>` : ""}
+    ${sc.team ? ` · TEAM ${sc.team.sum}/${sc.team.max}` : ""}
     ${sc.criticalFails.length ? ` · <span class="crit-tag">${sc.criticalFails.length} critical fail${sc.criticalFails.length > 1 ? "s" : ""}</span>` : ""}`;
 }
 
@@ -978,4 +1393,181 @@ function deleteAuditFromModal() {
   closeModal("auditModal");
   refreshCurrentView();
   showToast("Audit deleted.", "success");
+}
+
+// ── Area register ─────────────────────────────────────────────
+// Optional richer list of units: each area carries its type, population,
+// silent-code status, first responder and drill scenario. When a committee
+// has areas, they are its units.
+const AREA_FIELDS = [
+  ["code", "Area ID"], ["name", "Area name"], ["level", "Level"], ["type", "Area type"], ["population", "Population"],
+  ["codeType", "Code type"], ["silent", "Silent code unit"], ["hours", "Operating hours"], ["cart", "Nearest crash cart / AED"],
+  ["firstResponder", "First responder"], ["leader", "Unit leader"], ["contact", "Contact / ext."], ["scenario", "Scenario"], ["notes", "Notes"]
+];
+let _editingAreaIdx = null;
+
+function committeeUnits(c) {
+  return (c.areas && c.areas.length) ? c.areas.map(a => a.name) : (c.units || []);
+}
+
+function qcAreasHtml(c) {
+  const areas = c.areas || [];
+  const audits = getAudits(c.id);
+  const today = localDateStr(new Date());
+  return `
+    <div class="tab-actions">
+      <p class="view-sub" style="margin:0">${areas.length ? `${areas.length} areas. Each area is a unit you can schedule audits for.` : "Add the areas this committee audits, or paste them from your Excel register."}</p>
+      <div style="display:flex;gap:8px">
+        <button class="btn-ghost" onclick="openAreaImport()">⬆ Paste from Excel</button>
+        <button class="btn-primary" onclick="openAreaModal(null)">+ Add area</button>
+      </div>
+    </div>
+    ${areas.length ? `<div class="gaps-table-wrap"><table class="gaps-table"><thead><tr><th>ID</th><th>Area</th><th>Type</th><th>Population / code</th><th>Silent code</th><th>First responder</th><th>Scenario</th><th>Last drill</th><th>Next</th></tr></thead><tbody>
+      ${areas.map((a, i) => {
+        const mine = audits.filter(x => x.unit === a.name);
+        const last = mine.filter(x => x.status === "completed").sort((x, y) => y.date.localeCompare(x.date))[0];
+        const next = mine.filter(x => x.status !== "completed" && x.status !== "cancelled").sort((x, y) => x.date.localeCompare(y.date))[0];
+        const lastSc = last ? auditScore(last).pct : null;
+        return `<tr class="clickable" onclick="openAreaModal(${i})">
+          <td style="font-family:var(--font-mono);font-size:11px">${escHtml(a.code || "—")}</td>
+          <td style="color:var(--text);font-weight:600">${escHtml(a.name)}${a.level ? `<div class="report-id">${escHtml(a.level)}</div>` : ""}</td>
+          <td style="font-size:12px">${escHtml(a.type || "—")}</td>
+          <td style="font-size:12px">${escHtml(a.population || "—")}<div class="report-id">${escHtml(a.codeType || "")}</div></td>
+          <td>${a.silent === "Yes" ? '<span class="badge badge-in-progress">Yes</span>' : escHtml(a.silent || "—")}</td>
+          <td style="font-size:12px">${escHtml(a.firstResponder || "—")}</td>
+          <td style="font-size:12px;max-width:240px">${escHtml(a.scenario || "—")}</td>
+          <td style="font-size:12px;white-space:nowrap">${last ? `${formatDate(last.date)}${lastSc !== null ? ` · <b style="color:${pctColor(lastSc, c.target ?? 90)}">${lastSc}%</b>` : ""}` : "—"}</td>
+          <td style="font-size:12px;white-space:nowrap;color:${next && auditDueBy(next) < today ? "var(--red)" : "inherit"}">${next ? auditWhen(next) : "—"}</td>
+        </tr>`;
+      }).join("")}</tbody></table></div>`
+    : `<div class="module-empty"><i class="ti ti-map-pin"></i><h3>No area register</h3><p>Without a register, the committee uses the simple unit list from its settings.</p></div>`}`;
+}
+
+function openAreaModal(idx) {
+  const c = getCommitteeById(currentCommitteeId);
+  _editingAreaIdx = idx;
+  const a = idx === null ? {} : c.areas[idx];
+  document.getElementById("areaModalTitle").textContent = idx === null ? "Add area" : `Edit area — ${a.name}`;
+  const sel = (k, opts) => `<select data-k="${k}"><option value=""></option>${opts.map(o => `<option${a[k] === o ? " selected" : ""}>${escHtml(o)}</option>`).join("")}</select>`;
+  document.getElementById("areaModalBody").innerHTML = `<div class="form-grid">${AREA_FIELDS.map(([k, l]) => `
+    <div class="form-group${["name", "scenario", "notes"].includes(k) ? " span2" : ""}"><label>${l}${k === "name" ? ' <span style="color:var(--red)">*</span>' : ""}</label>
+      ${k === "silent" ? sel(k, ["Yes", "No"])
+        : k === "type" ? sel(k, ["Inpatient ward", "Critical area", "Outpatient / diagnostic", "Non-clinical"])
+        : k === "population" ? sel(k, ["Adult", "Paediatric", "Neonatal", "Mixed"])
+        : k === "codeType" ? sel(k, ["Code Green (adult)", "Code Blue (paediatric)", "Both"])
+        : `<input type="text" data-k="${k}" value="${escHtml(a[k] || "")}">`}</div>`).join("")}</div>`;
+  document.getElementById("areaDeleteBtn").style.display = idx === null ? "none" : "";
+  document.getElementById("areaModal").classList.add("open");
+}
+
+function saveAreaForm() {
+  const c = getCommitteeById(currentCommitteeId);
+  const a = {};
+  document.querySelectorAll("#areaModalBody [data-k]").forEach(el => { a[el.dataset.k] = el.value.trim(); });
+  if (!a.name) { showToast("Area name is required.", "error"); return; }
+  const areas = (c.areas || []).slice();
+  const dup = areas.findIndex((x, i) => x.name === a.name && i !== _editingAreaIdx);
+  if (dup !== -1) { showToast("Another area already has this name.", "error"); return; }
+  if (_editingAreaIdx === null) areas.push(a);
+  else {
+    const old = areas[_editingAreaIdx];
+    areas[_editingAreaIdx] = a;
+    // Renaming an area: carry its audits over so history stays attached.
+    if (old.name !== a.name) {
+      const moved = getAudits(c.id).filter(x => x.unit === old.name);
+      moved.forEach(x => { x.unit = a.name; });
+      if (moved.length) saveCommitteeAudits(c.id, false, [...new Set(moved.map(_auditYear))]);
+    }
+  }
+  updateCommittee(c.id, { areas, units: areas.map(x => x.name) });
+  closeModal("areaModal");
+  renderCommitteeView();
+}
+
+function deleteAreaFromModal() {
+  const c = getCommitteeById(currentCommitteeId);
+  const a = c.areas[_editingAreaIdx];
+  const pending = getAudits(c.id).filter(x => x.unit === a.name && x.status !== "completed" && x.status !== "cancelled");
+  if (!confirm(`Remove "${a.name}" from the register?${pending.length ? `\n\n${pending.length} scheduled audit(s) for this area will be cancelled.` : ""}\nCompleted audits are kept.`)) return;
+  pending.forEach(x => { x.status = "cancelled"; });
+  if (pending.length) saveCommitteeAudits(c.id, false, [...new Set(pending.map(_auditYear))]);
+  const areas = c.areas.filter((_, i) => i !== _editingAreaIdx);
+  updateCommittee(c.id, { areas, units: areas.map(x => x.name) });
+  closeModal("areaModal");
+  renderCommitteeView();
+}
+
+function openAreaImport() {
+  document.getElementById("areaImportText").value = "";
+  document.getElementById("areaImportPreview").innerHTML = `<p class="empty-note">Copy the register rows in Excel <b>including the header row</b> (Area ID, Area name, Level, …) and paste them here.</p>`;
+  document.getElementById("areaImportModal").classList.add("open");
+}
+
+function parseAreaPaste(text) {
+  const rows = text.split(/\r?\n/).filter(r => r.trim()).map(r => r.split("\t"));
+  if (rows.length < 2) return { areas: [], unmatched: [] };
+  const header = rows[0].map(h => _norm(h));
+  const match = {
+    code: h => h === "area id" || h === "id", name: h => h === "area name" || h === "area" || h === "unit",
+    level: h => h.startsWith("level"), type: h => h === "area type" || h === "type", population: h => h.startsWith("population"),
+    codeType: h => h.startsWith("code type"), silent: h => h.includes("silent"), hours: h => h.includes("hours"),
+    cart: h => h.includes("crash cart") || h.includes("aed"), firstResponder: h => h.includes("first responder"),
+    leader: h => h.includes("unit leader") || h === "leader", contact: h => h.includes("contact"),
+    scenario: h => h === "scenario", notes: h => h === "notes"
+  };
+  const col = {};
+  header.forEach((h, i) => { for (const [k, f] of Object.entries(match)) if (col[k] === undefined && f(h)) { col[k] = i; break; } });
+  const unmatched = rows[0].filter((h, i) => h.trim() && !Object.values(col).includes(i));
+  const areas = rows.slice(1).map(r => {
+    const a = {};
+    AREA_FIELDS.forEach(([k]) => { a[k] = col[k] !== undefined ? (r[col[k]] || "").trim() : ""; });
+    return a;
+  }).filter(a => a.name);
+  return { areas, unmatched, hasName: col.name !== undefined };
+}
+
+function previewAreaImport() {
+  const { areas, unmatched, hasName } = parseAreaPaste(document.getElementById("areaImportText").value);
+  const el = document.getElementById("areaImportPreview");
+  if (!hasName) { el.innerHTML = `<p class="empty-note" style="color:var(--red)">No "Area name" column found in the header row.</p>`; return; }
+  el.innerHTML = `<p style="font-size:13px;color:var(--text2)"><b>${areas.length}</b> areas found.${unmatched.length ? ` Columns not imported (scheduling is done in SimTrack): ${unmatched.map(escHtml).join(", ")}.` : ""}</p>
+    <div class="svc-pick-list" style="max-height:200px">${areas.map(a => `<div class="svc-suggest"><span>${escHtml(a.code)} ${escHtml(a.name)}<small>${escHtml([a.type, a.population, a.silent === "Yes" ? "silent code" : ""].filter(Boolean).join(" · "))}</small></span></div>`).join("")}</div>`;
+}
+
+function runAreaImport(mode) {
+  const c = getCommitteeById(currentCommitteeId);
+  const { areas } = parseAreaPaste(document.getElementById("areaImportText").value);
+  if (!areas.length) { showToast("Nothing to import — include the header row.", "error"); return; }
+  let next;
+  if (mode === "replace") {
+    if (!confirm(`Replace the register with these ${areas.length} areas? Existing audits keep their area names.`)) return;
+    next = areas;
+  } else {
+    // Merge: update areas with the same ID (or name), add the rest.
+    next = (c.areas || []).slice();
+    areas.forEach(a => {
+      const i = next.findIndex(x => (a.code && x.code === a.code) || x.name === a.name);
+      if (i === -1) next.push(a); else next[i] = { ...next[i], ...Object.fromEntries(Object.entries(a).filter(([, v]) => v)) };
+    });
+  }
+  updateCommittee(c.id, { areas: next, units: next.map(x => x.name) });
+  closeModal("areaImportModal");
+  committeeTab = "areas";
+  renderCommitteeView();
+  showToast(`Register updated — ${next.length} areas.`, "success");
+}
+
+// ── Rebooking ─────────────────────────────────────────────────
+function rebookAudit(id) {
+  const a = getAuditById(id);
+  if (!a) return;
+  const suggestion = addDays(localDateStr(new Date()), 7 - new Date().getDay()); // next Sunday
+  const d = prompt(`Rebook this ${a.weekOf ? "drill (enter the new week-start date)" : "audit"} for ${a.unit || "—"}.\nNew date (YYYY-MM-DD):`, suggestion);
+  if (d === null) return;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(d.trim())) { showToast("Please use the format YYYY-MM-DD.", "error"); return; }
+  const reason = prompt("Reason for rebooking (optional):", "") || "";
+  const rebooks = [...(a.rebooks || []), { from: a.date, to: d.trim(), reason, at: new Date().toISOString(), by: loadIdentity()?.name || null }];
+  upsertAudit({ ...a, date: d.trim(), rebooks });
+  renderCommitteeView();
+  showToast("Rebooked.", "success");
 }
