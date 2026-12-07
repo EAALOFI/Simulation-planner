@@ -1491,7 +1491,14 @@ const KEYS = {
 };
 
 // In-memory store — loaded from Firestore on startup
-const _store = { sessions: [], gaps: [], weekOffset: 0, customScenarios: [] };
+const _store = {
+  sessions: [], gaps: [], weekOffset: 0, customScenarios: [],
+  // ── Service Commissioning & Quality Committees ──
+  // Stored in SEPARATE Firestore documents (simtrack/services, simtrack/quality,
+  // simtrack/qc-audits-<committeeId>-<year>) so that an older cached copy of the
+  // app — which rewrites simtrack/data wholesale — can never wipe them.
+  services: [], committees: [], audits: []
+};
 let _db = null;
 // SAFETY FLAG: only becomes true after a successful cloud read. No write to the
 // cloud is permitted until then — this prevents an empty/half-loaded app from
@@ -1532,12 +1539,15 @@ function _firestoreWrite() {
 // ── Backup & Restore ──────────────────────────────────────────
 function exportBackupObject() {
   return {
-    app: "SimTrack", version: 1,
+    app: "SimTrack", version: 2,
     exportedAt: new Date().toISOString(),
     sessions: _store.sessions,
     gaps: _store.gaps,
     customScenarios: _store.customScenarios,
-    weekOffset: _store.weekOffset
+    weekOffset: _store.weekOffset,
+    services: _store.services,
+    committees: _store.committees,
+    audits: _store.audits
   };
 }
 
@@ -1550,6 +1560,14 @@ function restoreFromBackup(obj) {
   _store.customScenarios = obj.customScenarios || [];
   _store.weekOffset = obj.weekOffset || 0;
   _firestoreWrite(); // guarded by _loaded
+  // Version-1 backups pre-date services/committees: leave those untouched.
+  if (Array.isArray(obj.services)) { _store.services = obj.services; saveServicesStore(); }
+  if (Array.isArray(obj.committees)) {
+    _store.committees = obj.committees;
+    _store.audits = Array.isArray(obj.audits) ? obj.audits : [];
+    saveCommitteesStore();
+    _store.committees.forEach(c => saveCommitteeAudits(c.id, true));
+  }
   return { sessions: _store.sessions.length, gaps: _store.gaps.length, customScenarios: _store.customScenarios.length };
 }
 
@@ -1557,7 +1575,7 @@ function restoreFromBackup(obj) {
 // cloud backup per day. Never snapshots an empty store.
 function autoSnapshot() {
   if (!_loaded) return;
-  if ((_store.gaps.length + _store.sessions.length) === 0) return;
+  if ((_store.gaps.length + _store.sessions.length + _store.services.length + _store.committees.length) === 0) return;
   const snap = exportBackupObject();
   try { localStorage.setItem("simtrack_snapshot", JSON.stringify(snap)); } catch (e) {}
   const today = new Date().toISOString().slice(0, 10);
@@ -1594,6 +1612,7 @@ async function initFirestore() {
         _store.weekOffset = d.weekOffset || 0;
         _store.customScenarios = d.customScenarios || [];
       }
+      await _loadModules();
       // Successful read (even a brand-new install with no doc) — safe to write now.
       _loaded = true;
 
@@ -1632,6 +1651,123 @@ async function initFirestore() {
   // All attempts failed: leave _loaded = false so writes stay blocked.
   return false;
 }
+
+// ── Service Commissioning & Quality Committee storage ─────────
+// Loaded inside initFirestore's retry loop: any failure here fails the whole
+// load, so writes stay blocked exactly as for the main document.
+async function _loadModules() {
+  const col = _db.collection("simtrack");
+  const [svcDoc, qDoc] = await Promise.all([col.doc("services").get(), col.doc("quality").get()]);
+  _store.services = svcDoc.exists ? (svcDoc.data().services || []) : [];
+  _store.committees = qDoc.exists ? (qDoc.data().committees || []) : [];
+  const auditDocIds = [];
+  _store.committees.forEach(c => (c.auditYears || []).forEach(y => auditDocIds.push(_auditDocId(c.id, y))));
+  const docs = await Promise.all(auditDocIds.map(id => col.doc(id).get()));
+  _store.audits = [];
+  docs.forEach(d => { if (d.exists) _store.audits.push(...(d.data().audits || [])); });
+}
+
+function _auditDocId(committeeId, year) { return `qc-audits-${committeeId}-${year}`; }
+function _auditYear(a) { return (a.date || "").slice(0, 4) || "undated"; }
+
+function _writeDoc(docId, payload) {
+  if (!_db) return;
+  if (!_loaded) { console.warn("SimTrack: write blocked — data not loaded from cloud yet."); return; }
+  _db.collection("simtrack").doc(docId).set(payload)
+    .catch(e => { console.error(`Firestore write error (${docId}):`, e); if (typeof showToast === "function") showToast("Cloud save failed — check your connection.", "error"); });
+}
+
+function saveServicesStore() {
+  _writeDoc("services", { services: _store.services, updatedAt: new Date().toISOString() });
+  autoSnapshot();
+}
+
+function saveCommitteesStore() {
+  _writeDoc("quality", { committees: _store.committees, updatedAt: new Date().toISOString() });
+  autoSnapshot();
+}
+
+// Audits are sharded one document per committee per year to stay well below
+// Firestore's 1 MiB document limit as the audit history grows.
+// `years` lists the years whose documents must be rewritten (e.g. an audit whose
+// date moved from one year to another touches both). With all=true every year
+// the committee has ever used is rewritten.
+function saveCommitteeAudits(committeeId, all = false, years = []) {
+  const c = _store.committees.find(x => x.id === committeeId);
+  if (!c) return;
+  const mine = _store.audits.filter(a => a.committeeId === committeeId);
+  const present = [...new Set(mine.map(_auditYear))];
+  const known = new Set(c.auditYears || []);
+  const touched = new Set(all ? [...known, ...present] : years);
+  let yearsChanged = false;
+  present.forEach(y => { if (!known.has(y)) { known.add(y); yearsChanged = true; touched.add(y); } });
+  touched.forEach(y => {
+    _writeDoc(_auditDocId(committeeId, y), {
+      committeeId, year: y, audits: mine.filter(a => _auditYear(a) === y), updatedAt: new Date().toISOString()
+    });
+  });
+  if (yearsChanged) { c.auditYears = [...known].sort(); saveCommitteesStore(); }
+  else autoSnapshot();
+}
+
+// ── Services ──
+function getServices() { return _store.services; }
+function getServiceById(id) { return _store.services.find(s => s.id === id) || null; }
+function addService(svc) { _store.services.push(svc); saveServicesStore(); return svc; }
+function updateService(id, changes) {
+  const i = _store.services.findIndex(s => s.id === id);
+  if (i !== -1) { _store.services[i] = { ..._store.services[i], ...changes }; saveServicesStore(); }
+}
+function deleteService(id) {
+  _store.services = _store.services.filter(s => s.id !== id);
+  saveServicesStore();
+}
+
+// The service a gap belongs to: its own tag (manual gaps) or its session's.
+function gapServiceId(g) {
+  if (g.serviceId) return g.serviceId;
+  if (g.sessionId) { const s = getSessionById(g.sessionId); if (s && s.serviceId) return s.serviceId; }
+  return null;
+}
+
+// ── Committees & audits ──
+function getCommittees() { return _store.committees; }
+function getCommitteeById(id) { return _store.committees.find(c => c.id === id) || null; }
+function addCommittee(c) { _store.committees.push(c); saveCommitteesStore(); return c; }
+function updateCommittee(id, changes) {
+  const i = _store.committees.findIndex(c => c.id === id);
+  if (i !== -1) { _store.committees[i] = { ..._store.committees[i], ...changes }; saveCommitteesStore(); }
+}
+function deleteCommittee(id) {
+  const c = getCommitteeById(id);
+  if (!c) return;
+  // Empty the audit documents so nothing orphaned is reloaded later.
+  _store.audits = _store.audits.filter(a => a.committeeId !== id);
+  (c.auditYears || []).forEach(y => _writeDoc(_auditDocId(id, y), { committeeId: id, year: y, audits: [], deleted: true }));
+  _store.committees = _store.committees.filter(x => x.id !== id);
+  saveCommitteesStore();
+}
+function getAudits(committeeId) { return _store.audits.filter(a => a.committeeId === committeeId); }
+function getAuditById(id) { return _store.audits.find(a => a.id === id) || null; }
+function upsertAudit(audit) {
+  const i = _store.audits.findIndex(a => a.id === audit.id);
+  const years = [_auditYear(audit)];
+  if (i !== -1) { years.push(_auditYear(_store.audits[i])); _store.audits[i] = audit; }
+  else _store.audits.push(audit);
+  saveCommitteeAudits(audit.committeeId, false, [...new Set(years)]);
+}
+function addAuditsBulk(committeeId, audits) {
+  _store.audits.push(...audits);
+  saveCommitteeAudits(committeeId, false, [...new Set(audits.map(_auditYear))]);
+}
+function deleteAudit(id) {
+  const a = getAuditById(id);
+  if (!a) return;
+  _store.audits = _store.audits.filter(x => x.id !== id);
+  saveCommitteeAudits(a.committeeId, false, [_auditYear(a)]);
+}
+
+function uid(prefix) { return prefix + "-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
 
 // ── Custom Scenarios ──────────────────────────────────────────
 function getCustomScenarios() { return _store.customScenarios; }
@@ -1874,9 +2010,12 @@ function reconcileSessionGaps(sessionId, desiredGaps, date, loggedBy) {
   saveGaps([...others, ...result]);
 }
 
-// Get gaps linked to a scenario (for pre-identification)
-function getGapsForScenario(scenarioId) {
+// Get gaps linked to a scenario (for pre-identification).
+// With `serviceId` given (null = hospital-wide programme), gaps are scoped to
+// that programme so each commissioned service carries forward only its own gaps.
+function getGapsForScenario(scenarioId, serviceId) {
   return getGaps().filter(g => {
+    if (serviceId !== undefined && gapServiceId(g) !== (serviceId || null)) return false;
     if (g.scenarioId === scenarioId) return true;
     if (!g.sessionId) return false;
     const session = getSessionById(g.sessionId);

@@ -6,7 +6,7 @@
   <title>SimTrack — Hospital Operational Readiness</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&family=DM+Sans:wght@300;400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=20260929b" />
+  <link rel="stylesheet" href="style.css?v=20261207a" />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@2.47.0/tabler-icons.min.css" />
 </head>
 <body>
@@ -77,6 +77,7 @@
     </div>
 
     <nav class="sidebar-nav">
+      <div class="nav-section">Simulation Programme</div>
       <button class="nav-item active" data-view="planner" onclick="showView('planner')">
         <span class="nav-icon">◈</span><span class="nav-label">Simulations Weekly Planner</span>
       </button>
@@ -92,6 +93,18 @@
       <button class="nav-item" data-view="readiness" onclick="showView('readiness')">
         <span class="nav-icon">◈</span><span class="nav-label">Readiness Report</span>
       </button>
+
+      <div class="nav-section">Service Commissioning</div>
+      <button class="nav-item" data-view="services" onclick="showView('services')">
+        <span class="nav-icon"><i class="ti ti-rocket"></i></span><span class="nav-label">All Services</span>
+      </button>
+      <div id="navServices"></div>
+
+      <div class="nav-section">Quality Committees</div>
+      <button class="nav-item" data-view="committees" onclick="showView('committees')">
+        <span class="nav-icon"><i class="ti ti-clipboard-check"></i></span><span class="nav-label">All Committees</span>
+      </button>
+      <div id="navCommittees"></div>
     </nav>
 
     <div class="sidebar-footer">
@@ -135,6 +148,7 @@
         </div>
         <div class="filter-bar">
           <input class="search-input" id="sessionSearch" placeholder="Search sessions…" oninput="renderSessionsList()" />
+          <select class="filter-select" id="programmeFilter" onchange="renderSessionsList()"><option value="">All Programmes</option></select>
           <select class="filter-select" id="statusFilter" onchange="renderSessionsList()">
             <option value="">All Status</option>
             <option value="planned">Planned</option>
@@ -190,7 +204,7 @@
       <div class="view-header">
         <div>
           <h1 class="view-title">Readiness Report</h1>
-          <p class="view-sub">Operational readiness log &amp; proof of validation</p>
+          <p class="view-sub">Hospital-wide simulation programme — operational readiness log &amp; proof of validation. Each commissioned service has its own report.</p>
         </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap">
           <button class="btn-ghost" onclick="downloadBackup()" title="Download a full backup of all data as a JSON file" style="font-size:12px">⬇ Backup data</button>
@@ -200,6 +214,40 @@
         <input type="file" id="restoreFileInput" accept="application/json,.json" style="display:none" onchange="handleRestoreFile(this)" />
       </div>
       <div class="readiness-content" id="readinessContent"><!-- filled by JS --></div>
+    </section>
+
+    <!-- SERVICE COMMISSIONING: overview -->
+    <section class="view" id="view-services">
+      <div class="view-header">
+        <div>
+          <h1 class="view-title">Service Commissioning</h1>
+          <p class="view-sub">New services validated through dedicated simulation before go-live</p>
+        </div>
+        <button class="btn-primary" onclick="openServiceModal()">+ New Service</button>
+      </div>
+      <div id="servicesOverview"></div>
+    </section>
+
+    <!-- SERVICE COMMISSIONING: single service workspace -->
+    <section class="view" id="view-service">
+      <div id="serviceView"></div>
+    </section>
+
+    <!-- QUALITY COMMITTEES: overview -->
+    <section class="view" id="view-committees">
+      <div class="view-header">
+        <div>
+          <h1 class="view-title">Quality Committees</h1>
+          <p class="view-sub">Scheduled quality audits, checklists and committee reports</p>
+        </div>
+        <button class="btn-primary" onclick="openCommitteeModal()">+ New Committee</button>
+      </div>
+      <div id="committeesOverview"></div>
+    </section>
+
+    <!-- QUALITY COMMITTEES: single committee cabinet -->
+    <section class="view" id="view-committee">
+      <div id="committeeView"></div>
     </section>
 
   </main>
@@ -218,6 +266,10 @@
       <div class="modal-body">
 
         <div class="form-grid">
+          <div class="form-group span2">
+            <label>Programme</label>
+            <select id="sessionService" onchange="handleSessionServiceChange()"></select>
+          </div>
           <div class="form-group span2">
             <label style="display:flex;align-items:center;justify-content:space-between;">
               Scenario
@@ -358,6 +410,10 @@
             </select>
           </div>
           <div class="form-group span2">
+            <label>Programme</label>
+            <select id="gapService"></select>
+          </div>
+          <div class="form-group span2">
             <label>Linked Scenario (optional)</label>
             <select id="gapScenario"><option value="">— None —</option></select>
           </div>
@@ -429,10 +485,259 @@
     </div>
   </div>
 
+  <!-- Service modal -->
+  <div class="modal-overlay" id="serviceModal">
+    <div class="modal">
+      <div class="modal-header">
+        <h2 class="modal-title" id="serviceModalTitle">New Service</h2>
+        <button class="modal-close" onclick="closeModal('serviceModal')">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="form-grid">
+          <div class="form-group span2">
+            <label>Service name <span style="color:var(--red)">*</span></label>
+            <input type="text" id="svcName" list="svcNameSuggestions" placeholder="e.g. Obstetrics, Gynaecology &amp; Labour and Delivery" />
+            <datalist id="svcNameSuggestions">
+              <option value="Obstetrics, Gynaecology &amp; Labour and Delivery"></option>
+              <option value="Neonatal Intensive Care Unit (NICU)"></option>
+              <option value="Caesarean Section Operating Room"></option>
+              <option value="Pediatric Inpatient Services"></option>
+              <option value="Cardiac Catheterisation Lab"></option>
+              <option value="Dialysis Unit"></option>
+            </datalist>
+          </div>
+          <div class="form-group">
+            <label>Short code <span class="form-hint">shown on tags</span></label>
+            <input type="text" id="svcCode" maxlength="12" placeholder="e.g. L&amp;D" />
+          </div>
+          <div class="form-group">
+            <label>Target go-live date</label>
+            <input type="date" id="svcTarget" />
+          </div>
+          <div class="form-group">
+            <label>Service lead</label>
+            <input type="text" id="svcLead" placeholder="Name &amp; role" />
+          </div>
+          <div class="form-group">
+            <label>Status</label>
+            <select id="svcStatus">
+              <option value="planning">Planning</option>
+              <option value="testing">Simulation testing</option>
+              <option value="ready">Ready for go-live</option>
+              <option value="live">Live</option>
+              <option value="on-hold">On hold</option>
+            </select>
+          </div>
+          <div class="form-group span2">
+            <label>Scope / description</label>
+            <textarea id="svcDesc" rows="3" placeholder="Areas, beds, pathways and teams in scope for commissioning…"></textarea>
+          </div>
+          <div class="form-group span2" id="svcSuggestWrap">
+            <label>Start with matching library scenarios <span class="form-hint">optional — you can change these later</span></label>
+            <div id="svcSuggestList" class="svc-suggest-list"></div>
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn-ghost danger-ghost" id="svcDeleteBtn" onclick="confirmDeleteService()" style="margin-right:auto">Delete service</button>
+        <button class="btn-ghost" onclick="closeModal('serviceModal')">Cancel</button>
+        <button class="btn-primary" onclick="saveServiceForm()">Save</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Pick scenarios for a service -->
+  <div class="modal-overlay" id="svcScenarioPickModal">
+    <div class="modal large">
+      <div class="modal-header">
+        <h2 class="modal-title">Add scenarios to this service</h2>
+        <button class="modal-close" onclick="closeModal('svcScenarioPickModal')">✕</button>
+      </div>
+      <div class="modal-body">
+        <input class="search-input" id="svcPickSearch" placeholder="Search the scenario library…" oninput="renderSvcScenarioPick()" style="width:100%;margin-bottom:12px" />
+        <div id="svcPickList" class="svc-pick-list"></div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn-ghost" onclick="closeModal('svcScenarioPickModal'); openAddScenarioModal(false, currentServiceId)" style="margin-right:auto">+ Write a new scenario</button>
+        <button class="btn-ghost" onclick="closeModal('svcScenarioPickModal')">Cancel</button>
+        <button class="btn-primary" onclick="saveSvcScenarioPick()">Add selected</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Committee modal -->
+  <div class="modal-overlay" id="committeeModal">
+    <div class="modal">
+      <div class="modal-header">
+        <h2 class="modal-title" id="committeeModalTitle">New Committee</h2>
+        <button class="modal-close" onclick="closeModal('committeeModal')">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="form-grid">
+          <div class="form-group span2" id="qcStarterWrap">
+            <label>Start from</label>
+            <select id="qcStarter" onchange="applyCommitteeStarter()"></select>
+          </div>
+          <div class="form-group span2">
+            <label>Committee name <span style="color:var(--red)">*</span></label>
+            <input type="text" id="qcName" placeholder="e.g. CPR Committee" />
+          </div>
+          <div class="form-group">
+            <label>Short code</label>
+            <input type="text" id="qcCode" maxlength="10" placeholder="e.g. CPR" />
+          </div>
+          <div class="form-group">
+            <label>Compliance target (%)</label>
+            <input type="number" id="qcTarget" min="0" max="100" value="90" />
+          </div>
+          <div class="form-group span2">
+            <label>Chair</label>
+            <input type="text" id="qcChair" placeholder="Name &amp; role" />
+          </div>
+          <div class="form-group span2">
+            <label>Members <span class="form-hint">one per line</span></label>
+            <textarea id="qcMembers" rows="3"></textarea>
+          </div>
+          <div class="form-group span2">
+            <label>Units / areas audited <span class="form-hint">one per line</span></label>
+            <textarea id="qcUnits" rows="4" placeholder="Emergency Department&#10;ICU&#10;Medical-Surgical Ward"></textarea>
+          </div>
+          <div class="form-group span2">
+            <label>Terms of reference / purpose</label>
+            <textarea id="qcDesc" rows="2"></textarea>
+          </div>
+          <div class="form-group span2">
+            <label>Audit schedule (as agreed by the committee)</label>
+            <input type="text" id="qcScheduleNote" placeholder="e.g. Monthly mock code per unit; crash cart check weekly" />
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn-ghost danger-ghost" id="qcDeleteBtn" onclick="confirmDeleteCommittee()" style="margin-right:auto">Delete committee</button>
+        <button class="btn-ghost" onclick="closeModal('committeeModal')">Cancel</button>
+        <button class="btn-primary" onclick="saveCommitteeForm()">Save</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Checklist template editor -->
+  <div class="modal-overlay" id="templateModal">
+    <div class="modal large">
+      <div class="modal-header">
+        <h2 class="modal-title" id="templateModalTitle">Checklist</h2>
+        <button class="modal-close" onclick="closeModal('templateModal')">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="form-grid">
+          <div class="form-group span2">
+            <label>Checklist name <span style="color:var(--red)">*</span></label>
+            <input type="text" id="tplName" placeholder="e.g. Mock Code Blue Evaluation" />
+          </div>
+          <div class="form-group span2">
+            <label>Description</label>
+            <input type="text" id="tplDesc" placeholder="When and how this checklist is used" />
+          </div>
+        </div>
+        <div class="tpl-editor-grid">
+          <div class="form-group">
+            <label>Checklist items</label>
+            <textarea id="tplText" rows="18" class="tpl-text" oninput="renderTemplatePreview()"></textarea>
+            <div class="tpl-help">
+              <b>## Section title</b> starts a section · one item per line<br>
+              <b>!</b> at the start marks a <b>critical</b> item · items are Yes / No / N/A by default<br>
+              end a line with <b>[number]</b> for a number (e.g. minutes) or <b>[text]</b> for free text
+            </div>
+          </div>
+          <div class="form-group">
+            <label>Preview</label>
+            <div id="tplPreview" class="tpl-preview"></div>
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn-ghost danger-ghost" id="tplDeleteBtn" onclick="deleteTemplateFromModal()" style="margin-right:auto">Delete checklist</button>
+        <button class="btn-ghost" onclick="closeModal('templateModal')">Cancel</button>
+        <button class="btn-primary" onclick="saveTemplateForm()">Save checklist</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Schedule audits (single or recurring) -->
+  <div class="modal-overlay" id="scheduleAuditModal">
+    <div class="modal">
+      <div class="modal-header">
+        <h2 class="modal-title">Schedule audits</h2>
+        <button class="modal-close" onclick="closeModal('scheduleAuditModal')">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="form-grid">
+          <div class="form-group span2">
+            <label>Checklist</label>
+            <select id="schTemplate"></select>
+          </div>
+          <div class="form-group span2">
+            <label>Units / areas <span class="form-hint">one audit per unit per date</span></label>
+            <div id="schUnits" class="sch-units"></div>
+          </div>
+          <div class="form-group">
+            <label>First date</label>
+            <input type="date" id="schStart" onchange="updateSchedulePreview()" />
+          </div>
+          <div class="form-group">
+            <label>Time</label>
+            <input type="time" id="schTime" value="10:00" />
+          </div>
+          <div class="form-group">
+            <label>Repeat</label>
+            <select id="schFreq" onchange="updateSchedulePreview()">
+              <option value="once">Once only</option>
+              <option value="weekly">Weekly</option>
+              <option value="biweekly">Every 2 weeks</option>
+              <option value="monthly">Monthly</option>
+              <option value="quarterly">Quarterly</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label>Until</label>
+            <input type="date" id="schEnd" onchange="updateSchedulePreview()" />
+          </div>
+          <div class="form-group span2">
+            <label>Assessor (optional)</label>
+            <input type="text" id="schAssessor" placeholder="Who will carry out the audit" />
+          </div>
+        </div>
+        <p class="sch-preview" id="schPreview"></p>
+      </div>
+      <div class="modal-footer">
+        <button class="btn-ghost" onclick="closeModal('scheduleAuditModal')">Cancel</button>
+        <button class="btn-primary" onclick="saveScheduledAudits()">Schedule</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Audit / checklist completion -->
+  <div class="modal-overlay" id="auditModal">
+    <div class="modal large">
+      <div class="modal-header">
+        <div>
+          <h2 class="modal-title" id="auditModalTitle">Audit</h2>
+          <div class="audit-live-score" id="auditLiveScore"></div>
+        </div>
+        <button class="modal-close" onclick="closeModal('auditModal')">✕</button>
+      </div>
+      <div class="modal-body" id="auditModalBody"></div>
+      <div class="modal-footer">
+        <button class="btn-ghost danger-ghost" onclick="deleteAuditFromModal()" style="margin-right:auto">Delete</button>
+        <button class="btn-ghost" onclick="closeModal('auditModal')">Cancel</button>
+        <button class="btn-secondary" id="auditSaveBtn" onclick="saveAuditForm(false)">Save progress</button>
+        <button class="btn-primary" id="auditCompleteBtn" onclick="saveAuditForm(true)">Complete audit</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Toast -->
   <div class="toast" id="toast"></div>
 
-  <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
   <!-- Bulk Import Modal -->
   <div class="modal-overlay" id="importModal">
     <div class="modal large">
@@ -460,7 +765,9 @@
 
   <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-firestore-compat.js"></script>
-  <script src="data.js?v=20260929b"></script>
-  <script src="app.js?v=20260929b"></script>
+  <script src="data.js?v=20261207a"></script>
+  <script src="app.js?v=20261207a"></script>
+  <script src="services.js?v=20261207a"></script>
+  <script src="committees.js?v=20261207a"></script>
 </body>
 </html>

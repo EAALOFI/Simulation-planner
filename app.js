@@ -6,6 +6,8 @@ let currentView = "planner";
 let editingSessionId = null;
 let currentDetailSessionId = null;
 let currentScenarioViewId = null;
+let currentServiceId = null;
+let currentCommitteeId = null;
 let capturedGapCount = 0;
 
 // ── Workstream Categories ─────────────────────────────────────
@@ -210,23 +212,31 @@ async function bootApp() {
     mobileOverlay.classList.toggle("open");
   });
   mobileOverlay.addEventListener("click", closeMobileSidebar);
-  // Close sidebar when a nav item is tapped on mobile
-  document.querySelectorAll(".nav-item").forEach(btn => {
-    btn.addEventListener("click", () => {
-      if (window.innerWidth <= 640) closeMobileSidebar();
-    });
+  // Close sidebar when a nav item is tapped on mobile (delegated: the service and
+  // committee entries are rendered dynamically)
+  sidebar.addEventListener("click", e => {
+    if (e.target.closest(".nav-item") && window.innerWidth <= 640) closeMobileSidebar();
   });
 
+  renderModuleNav();
   renderIdentityBadge();
 }
 
 // ── Views ─────────────────────────────────────────────────────
-function showView(view) {
+function showView(view, id) {
   document.querySelectorAll(".view").forEach(v => v.classList.remove("active"));
   document.querySelectorAll(".nav-item").forEach(n => n.classList.remove("active"));
   document.getElementById("view-" + view).classList.add("active");
-  document.querySelector(`[data-view="${view}"]`).classList.add("active");
+  const navSel = id ? `.nav-item[data-view="${view}"][data-id="${id}"]` : `.nav-item[data-view="${view}"]`;
+  const navEl = document.querySelector(navSel);
+  if (navEl) navEl.classList.add("active");
   currentView = view;
+  window.scrollTo(0, 0);
+
+  if (view === "services") renderServicesOverview();
+  if (view === "service") { currentServiceId = id || currentServiceId; renderServiceView(); }
+  if (view === "committees") renderCommitteesOverview();
+  if (view === "committee") { currentCommitteeId = id || currentCommitteeId; renderCommitteeView(); }
 
   if (view === "planner") renderWeekPlanner();
   if (view === "sessions") renderSessionsList();
@@ -286,6 +296,13 @@ function renderWeekPlanner() {
     sessions.forEach(s => {
       daySlot.appendChild(buildSessionCard(s));
     });
+    // Quality-committee audits scheduled for this day
+    const audits = getAllAuditsForDate(dateStr);
+    if (audits.length && sessions.length === 0) {
+      const empty = daySlot.querySelector(".empty-day");
+      if (empty) empty.remove();
+    }
+    audits.forEach(a => daySlot.appendChild(buildAuditPlannerCard(a)));
   });
 }
 
@@ -298,6 +315,7 @@ function buildSessionCard(s) {
   card.className = `session-card ${statusClass}`;
   card.innerHTML = `
     <div class="session-card-id">${s.id}</div>
+    ${s.serviceId ? serviceChip(s.serviceId) : ""}
     <div class="session-card-title">${title}</div>
     <div class="session-card-meta">
       ${s.time ? `<span>⏱ ${s.time}</span>` : ""}
@@ -315,11 +333,13 @@ function buildSessionCard(s) {
 }
 
 // ── Session Modal ─────────────────────────────────────────────
-function openNewSessionModal(prefillDate = "") {
+function openNewSessionModal(prefillDate = "", serviceId = "") {
   editingSessionId = null;
   capturedGapCount = 0;
   document.getElementById("sessionModalTitle").textContent = "Schedule New Session";
   clearSessionForm();
+  populateSessionServiceSelect(serviceId || "");
+  populateScenarioSelects();
   if (prefillDate) document.getElementById("sessionDate").value = prefillDate;
   updateSessionId();
   document.getElementById("capturedGapsRows").innerHTML = "";
@@ -334,6 +354,8 @@ function openEditSessionModal(sessionId) {
   if (!s) return;
 
   document.getElementById("sessionModalTitle").textContent = "Edit Session";
+  populateSessionServiceSelect(s.serviceId || "");
+  populateScenarioSelects();
   document.getElementById("sessionScenario").value = s.scenarioId || "";
   document.getElementById("sessionDate").value = s.date || "";
   document.getElementById("sessionTime").value = s.time || "09:00";
@@ -376,6 +398,13 @@ function clearSessionForm() {
   document.getElementById("sessionScenarioDoc").innerHTML = '<p class="empty-note">Select a scenario above to see its document.</p>';
 }
 
+function handleSessionServiceChange() {
+  const keep = document.getElementById("sessionScenario").value;
+  populateScenarioSelects();
+  document.getElementById("sessionScenario").value = keep;
+  updatePreGaps(document.getElementById("sessionScenario").value);
+}
+
 function handleScenarioChange() {
   const scenarioId = document.getElementById("sessionScenario").value;
   updateSessionId();
@@ -410,7 +439,8 @@ function updatePreGaps(scenarioId) {
     container.innerHTML = '<p class="empty-note">Select a repeated scenario to see pre-identified gaps.</p>';
     return;
   }
-  const allGaps = getGapsForScenario(scenarioId);
+  const serviceId = document.getElementById("sessionService")?.value || null;
+  const allGaps = getGapsForScenario(scenarioId, serviceId);
   const activeGaps = allGaps.filter(g => g.status !== "resolved");
 
   if (allGaps.length === 0) {
@@ -637,6 +667,7 @@ function saveSession() {
     participants: document.getElementById("sessionParticipants").value.trim(),
     location: document.getElementById("sessionLocation").value.trim(),
     status,
+    serviceId: document.getElementById("sessionService").value || null,
     capturedGaps,
     plannedGaps,
     updatedAt: new Date().toISOString()
@@ -661,9 +692,19 @@ function saveSession() {
   }
 
   closeModal("sessionModal");
+  refreshCurrentView();
+}
+
+function refreshCurrentView() {
   if (currentView === "planner") renderWeekPlanner();
-  if (currentView === "sessions") renderSessionsList();
-  if (currentView === "gaps") renderGapsRegistry();
+  else if (currentView === "sessions") renderSessionsList();
+  else if (currentView === "gaps") renderGapsRegistry();
+  else if (currentView === "scenarios") renderScenarioCards();
+  else if (currentView === "readiness") renderReadinessReport();
+  else if (currentView === "services") renderServicesOverview();
+  else if (currentView === "service") renderServiceView();
+  else if (currentView === "committees") renderCommitteesOverview();
+  else if (currentView === "committee") renderCommitteeView();
 }
 
 // ── Sessions List ─────────────────────────────────────────────
@@ -683,6 +724,9 @@ function renderSessionsList() {
     });
   }
   if (statusF) sessions = sessions.filter(s => s.status === statusF);
+  const progF = document.getElementById("programmeFilter")?.value || "";
+  if (progF === "general") sessions = sessions.filter(s => !s.serviceId);
+  else if (progF) sessions = sessions.filter(s => s.serviceId === progF);
 
   if (sessions.length === 0) {
     list.innerHTML = '<div class="empty-state">No sessions found.</div>';
@@ -698,7 +742,7 @@ function renderSessionsList() {
       <div class="session-row-id">${escHtml(s.id)}</div>
       <div>
         <div class="session-row-title">${escHtml(sc?.title || s.scenarioId)}</div>
-        <div class="session-row-meta">${escHtml(sc?.department || "")}</div>
+        <div class="session-row-meta">${s.serviceId ? serviceChip(s.serviceId) + " " : ""}${escHtml(sc?.department || "")}</div>
         <div class="session-row-meta" style="font-size:11px;margin-top:2px;color:var(--text2)">logged by ${escHtml(s.loggedBy || "—")}</div>
       </div>
       <div class="session-row-meta">${formatDate(s.date)} ${s.time ? "at " + s.time : ""}</div>
@@ -736,6 +780,7 @@ function openDetailModal(sessionId) {
         <div class="detail-item"><label>Location</label><span>${escHtml(s.location || "—")}</span></div>
         <div class="detail-item"><label>Status</label><span><span class="badge badge-${s.status || "planned"}">${s.status || "planned"}</span></span></div>
         <div class="detail-item"><label>Scheduled by</label><span>${escHtml(s.loggedBy || "—")}</span></div>
+        <div class="detail-item"><label>Programme</label><span>${escHtml(s.serviceId ? (getServiceById(s.serviceId)?.name || s.serviceId) + " (service commissioning)" : "Hospital-wide simulation programme")}</span></div>
       </div>
     </div>
     ${s.feedback ? `
@@ -789,7 +834,11 @@ function renderGapsRegistry() {
   populateGapScenarioSelect();
   _renderGapFilterBar();
 
-  const gaps = _applyGapFiltersAndSort(allGaps);
+  const gaps = _applyGapFiltersAndSort(allGaps.filter(g => {
+    if (gapFilterProgramme === "all") return true;
+    const sid = gapServiceId(g);
+    return gapFilterProgramme === "general" ? !sid : sid === gapFilterProgramme;
+  }));
   const tbody = document.getElementById("gapsTableBody");
   if (allGaps.length === 0) {
     tbody.innerHTML = '<tr><td colspan="7" class="empty-state">No gaps logged yet.</td></tr>';
@@ -814,7 +863,7 @@ function renderGapsRegistry() {
         ${hasComment ? `<div class="gap-comment-preview">💬 ${escHtml(g.comment)}</div>` : ""}
       </td>
       <td style="font-size:12px;color:var(--text3)">${escHtml(g.category || "—")}</td>
-      <td style="font-size:12px;color:var(--text3);font-family:var(--font-mono)">${g.sessionId ? escHtml(g.sessionId) : g.scenarioId ? `<span title="${escHtml(getScenarioById(g.scenarioId)?.title || g.scenarioId)}" style="font-family:var(--font-sans);font-style:italic">${escHtml(getScenarioById(g.scenarioId)?.title || g.scenarioId)}</span>` : "—"}</td>
+      <td style="font-size:12px;color:var(--text3);font-family:var(--font-mono)">${gapServiceId(g) ? serviceChip(gapServiceId(g)) + "<br>" : ""}${g.sessionId ? escHtml(g.sessionId) : g.scenarioId ? `<span title="${escHtml(getScenarioById(g.scenarioId)?.title || g.scenarioId)}" style="font-family:var(--font-sans);font-style:italic">${escHtml(getScenarioById(g.scenarioId)?.title || g.scenarioId)}</span>` : "—"}</td>
       <td><span class="badge badge-${g.priority}">${escHtml(g.priority || "—")}</span></td>
       <td>
         <select onchange="onRegistryStatusChange(this, '${g.id}')"
@@ -1018,8 +1067,12 @@ function runBulkImport() {
   showToast(`Imported ${result.sessionsImported} sessions and ${result.gapsImported} gaps successfully.`, "success");
 }
 
-function openAddGapModal() {
+function openAddGapModal(serviceId = "") {
   populateGapScenarioSelect();
+  const svcSel = document.getElementById("gapService");
+  svcSel.innerHTML = `<option value="">Hospital-wide simulation programme</option>` +
+    getServices().map(sv => `<option value="${escHtml(sv.id)}">${escHtml(sv.name)}</option>`).join("");
+  svcSel.value = serviceId || (gapFilterProgramme !== "all" && gapFilterProgramme !== "general" ? gapFilterProgramme : "");
   document.getElementById("gapDesc").value = "";
   document.getElementById("gapScenario").value = "";
   document.getElementById("gapPriority").value = "high";
@@ -1035,13 +1088,14 @@ function saveGap() {
     category: document.getElementById("gapCategory").value,
     priority: document.getElementById("gapPriority").value,
     scenarioId: document.getElementById("gapScenario").value || null,
+    serviceId: document.getElementById("gapService").value || null,
     status: document.getElementById("gapStatus").value,
     date: localDateStr(new Date()),
     loggedBy: loadIdentity()?.name || null
   });
   showToast("Gap added.", "success");
   closeModal("addGapModal");
-  if (currentView === "gaps") renderGapsRegistry();
+  refreshCurrentView();
 }
 
 function populateGapScenarioSelect() {
@@ -1066,12 +1120,14 @@ let gapFilterStatus   = "all";
 let gapFilterPriority = "all";
 let gapFilterCategory = "all";
 let gapSortBy         = "default";
+let gapFilterProgramme = "all";
 
 function setGapFilter(type, value) {
   if (type === "status")   gapFilterStatus   = value;
   if (type === "priority") gapFilterPriority = value;
   if (type === "category") gapFilterCategory = value;
   if (type === "sort")     gapSortBy         = value;
+  if (type === "programme") gapFilterProgramme = value;
   renderGapsRegistry();
 }
 
@@ -1094,7 +1150,7 @@ function _renderGapFilterBar() {
   const categories = [...new Set(allGaps.map(g => g.category).filter(Boolean))].sort();
 
   const chip = (type, value, label, icon, colorClass) => {
-    const active = (type === "status" ? gapFilterStatus : type === "priority" ? gapFilterPriority : type === "category" ? gapFilterCategory : gapSortBy) === value;
+    const active = (type === "status" ? gapFilterStatus : type === "priority" ? gapFilterPriority : type === "category" ? gapFilterCategory : type === "programme" ? gapFilterProgramme : gapSortBy) === value;
     return `<button class="gf-chip ${colorClass}${active ? " gf-active" : ""}" onclick="setGapFilter('${type}','${value}')"><i class="ti ${icon}"></i>${label}</button>`;
   };
 
@@ -1120,12 +1176,22 @@ function _renderGapFilterBar() {
     "General / Other":        "ti-dots-circle-horizontal",
   };
 
-  const activeCount = [gapFilterStatus, gapFilterPriority, gapFilterCategory].filter(v => v !== "all").length;
+  const activeCount = [gapFilterStatus, gapFilterPriority, gapFilterCategory, gapFilterProgramme].filter(v => v !== "all").length;
+  const services = getServices();
 
   const el = document.getElementById("gapFilterBar");
   if (!el) return;
   el.innerHTML = `
     <div class="gf-bar">
+      ${services.length ? `
+      <div class="gf-group">
+        <span class="gf-label"><i class="ti ti-building-hospital"></i> Programme</span>
+        <div class="gf-chips gf-chips-wrap">
+          ${chip("programme","all","All","ti-list","gf-gray")}
+          ${chip("programme","general","Hospital-wide","ti-building","gf-teal")}
+          ${services.map(sv => chip("programme", sv.id, sv.name, "ti-rocket", "gf-teal")).join("")}
+        </div>
+      </div>` : ""}
       <div class="gf-group">
         <span class="gf-label"><i class="ti ti-circle-dot"></i> Status</span>
         <div class="gf-chips">
@@ -1168,7 +1234,7 @@ function _renderGapFilterBar() {
 }
 
 function clearGapFilters() {
-  gapFilterStatus = "all"; gapFilterPriority = "all"; gapFilterCategory = "all"; gapSortBy = "default";
+  gapFilterStatus = "all"; gapFilterPriority = "all"; gapFilterCategory = "all"; gapSortBy = "default"; gapFilterProgramme = "all";
   renderGapsRegistry();
 }
 
@@ -1265,9 +1331,11 @@ function confirmDeleteScenario(id) {
 // ── Add Scenario Modal ────────────────────────────────────────
 let _addScenarioFromSession = false;
 let _editingScenarioId = null; // null = add mode, string = edit mode
+let _addScenarioForService = null; // service id to attach a newly created scenario to
 
-function openAddScenarioModal(fromSession = false) {
+function openAddScenarioModal(fromSession = false, forServiceId = null) {
   _addScenarioFromSession = fromSession;
+  _addScenarioForService = forServiceId;
   _editingScenarioId = null;
   // Reset modal to "Add" mode
   document.getElementById("addScenarioModalTitle").textContent = "Add Scenario";
@@ -1355,15 +1423,23 @@ function saveNewScenario() {
   populateScenarioSelects();
   showToast("Scenario added to the library!");
 
+  if (_addScenarioForService) {
+    const svc = getServiceById(_addScenarioForService);
+    if (svc) updateService(svc.id, { scenarioIds: [...(svc.scenarioIds || []), id] });
+    _addScenarioForService = null;
+    refreshCurrentView();
+  }
+
   if (_addScenarioFromSession) {
+    populateScenarioSelects();
     const sel = document.getElementById("sessionScenario");
     if (sel) { sel.value = id; handleScenarioChange(); }
     _addScenarioFromSession = false;
   }
 }
 
-function openNewSessionModalForScenario(scenarioId) {
-  openNewSessionModal();
+function openNewSessionModalForScenario(scenarioId, serviceId = "") {
+  openNewSessionModal("", serviceId);
   setTimeout(() => {
     document.getElementById("sessionScenario").value = scenarioId;
     handleScenarioChange();
@@ -1432,8 +1508,11 @@ function downloadCurrentScenario() {
 
 // ── Readiness Report ──────────────────────────────────────────
 function renderReadinessReport() {
-  const sessions = getSessions();
-  const gaps = getGaps();
+  // Hospital-wide programme only — each commissioned service has its own
+  // dedicated readiness report in its workspace.
+  const sessions = getSessions().filter(s => !s.serviceId);
+  const gaps = getGaps().filter(g => !gapServiceId(g));
+  const serviceOnly = new Set(getServices().flatMap(sv => sv.scenarioIds || []));
   const completed = sessions.filter(s => s.status === "completed");
   const planned = sessions.filter(s => s.status === "planned");
   const totalGaps = gaps.length;
@@ -1442,7 +1521,7 @@ function renderReadinessReport() {
   const readinessPct = totalGaps === 0 ? 100 : Math.round((resolvedGaps / totalGaps) * 100);
 
   // Scenario completion table
-  const scTable = getAllScenarios().map(sc => {
+  const scTable = getAllScenarios().filter(sc => !serviceOnly.has(sc.id) || sessions.some(s => s.scenarioId === sc.id)).map(sc => {
     const scSessions = sessions.filter(s => s.scenarioId === sc.id);
     const scCompleted = scSessions.filter(s => s.status === "completed");
     const scGaps = gaps.filter(g => {
@@ -1472,7 +1551,7 @@ function renderReadinessReport() {
         <div class="kpi-card"><div class="kpi-label">Open Gaps</div><div class="kpi-value" style="color:var(--red)">${openGaps}</div></div>
         <div class="kpi-card"><div class="kpi-label">Resolved Gaps</div><div class="kpi-value" style="color:var(--green)">${resolvedGaps}</div></div>
         <div class="kpi-card"><div class="kpi-label">Readiness Score</div><div class="kpi-value" style="color:var(--teal)">${readinessPct}%</div><div class="kpi-sub">Based on gap resolution</div></div>
-        <div class="kpi-card"><div class="kpi-label">Scenarios Validated</div><div class="kpi-value" style="color:var(--teal)">${scTable.filter(r => r.status === "Validated ✓").length} / ${getAllScenarios().length}</div></div>
+        <div class="kpi-card"><div class="kpi-label">Scenarios Validated</div><div class="kpi-value" style="color:var(--teal)">${scTable.filter(r => r.status === "Validated ✓").length} / ${scTable.length}</div></div>
       </div>
     </div>
 
@@ -1542,7 +1621,7 @@ function renderReadinessReport() {
       <h3>Proof of Operational Readiness</h3>
       <p style="font-size:13px;color:var(--text2);line-height:1.8">
         This log documents the full simulation commissioning cycle conducted at <strong>Almather Hospital (AMH)</strong>.
-        A total of <strong>${sessions.length} simulation sessions</strong> have been scheduled across <strong>${getAllScenarios().length} clinical scenarios</strong>.
+        A total of <strong>${sessions.length} simulation sessions</strong> have been scheduled across <strong>${scTable.length} clinical scenarios</strong>.
         Of these, <strong>${completed.length} sessions have been completed</strong>.
         The current gap resolution rate stands at <strong style="color:var(--teal)">${readinessPct}%</strong>
         (${resolvedGaps} of ${totalGaps} identified gaps resolved).
@@ -1585,19 +1664,19 @@ function handleRestoreFile(input) {
     try {
       const obj = JSON.parse(reader.result);
       const s = (obj.sessions || []).length, g = (obj.gaps || []).length;
+      const extra = Array.isArray(obj.services) || Array.isArray(obj.committees)
+        ? `\n  • ${(obj.services || []).length} commissioned services\n  • ${(obj.committees || []).length} quality committees (${(obj.audits || []).length} audits)`
+        : "\n\n(Older backup: services & committees will be left as they are.)";
       if (!Array.isArray(obj.gaps) || !Array.isArray(obj.sessions)) {
         showToast("That file isn't a valid SimTrack backup.", "error"); input.value = ""; return;
       }
       const when = obj.exportedAt ? new Date(obj.exportedAt).toLocaleString("en-GB") : "unknown date";
-      if (!confirm(`Restore this backup (from ${when})?\n\nThis REPLACES all current data with:\n  • ${s} sessions\n  • ${g} gaps\n\nTip: download a backup of the current data first if unsure.`)) {
+      if (!confirm(`Restore this backup (from ${when})?\n\nThis REPLACES all current data with:\n  • ${s} sessions\n  • ${g} gaps${extra}\n\nTip: download a backup of the current data first if unsure.`)) {
         input.value = ""; return;
       }
       const res = restoreFromBackup(obj);
-      if (currentView === "planner") renderWeekPlanner();
-      else if (currentView === "sessions") renderSessionsList();
-      else if (currentView === "gaps") renderGapsRegistry();
-      else if (currentView === "scenarios") renderScenarioCards();
-      else if (currentView === "readiness") renderReadinessReport();
+      renderModuleNav();
+      refreshCurrentView();
       showToast(`Restored ${res.gaps} gaps and ${res.sessions} sessions.`, "success");
     } catch (e) {
       showToast("Restore failed: " + e.message, "error");
@@ -1611,13 +1690,30 @@ function handleRestoreFile(input) {
 function populateScenarioSelects() {
   const sel = document.getElementById("sessionScenario");
   if (!sel) return;
-  sel.innerHTML = '<option value="">Select scenario…</option>';
-  getAllScenarios().forEach(sc => {
-    const opt = document.createElement("option");
-    opt.value = sc.id;
-    opt.textContent = sc.title;
-    sel.appendChild(opt);
-  });
+  const svc = getServiceById(document.getElementById("sessionService")?.value || "");
+  const all = getAllScenarios();
+  const opt = sc => `<option value="${escHtml(sc.id)}">${escHtml(sc.title)}</option>`;
+  if (svc) {
+    const set = new Set(svc.scenarioIds || []);
+    sel.innerHTML = '<option value="">Select scenario…</option>' +
+      `<optgroup label="${escHtml(svc.name)} scenarios">${all.filter(sc => set.has(sc.id)).map(opt).join("")}</optgroup>` +
+      `<optgroup label="Other scenarios in the library">${all.filter(sc => !set.has(sc.id)).map(opt).join("")}</optgroup>`;
+  } else {
+    sel.innerHTML = '<option value="">Select scenario…</option>' + all.map(opt).join("");
+  }
+}
+
+function populateSessionServiceSelect(selected = "") {
+  const sel = document.getElementById("sessionService");
+  if (!sel) return;
+  sel.innerHTML = `<option value="">Hospital-wide simulation programme</option>` +
+    getServices().map(sv => `<option value="${escHtml(sv.id)}">Service commissioning — ${escHtml(sv.name)}</option>`).join("");
+  sel.value = selected;
+}
+
+function serviceChip(serviceId) {
+  const sv = getServiceById(serviceId);
+  return `<span class="svc-chip" title="Service commissioning">${escHtml(sv ? (sv.code || sv.name) : "Service")}</span>`;
 }
 
 // ── Delete Confirm ────────────────────────────────────────────
@@ -1625,9 +1721,7 @@ function confirmDeleteSession(id) {
   if (confirm(`Delete session "${id}"? This cannot be undone.`)) {
     deleteSession(id);
     showToast("Session deleted.", "success");
-    if (currentView === "planner") renderWeekPlanner();
-    if (currentView === "sessions") renderSessionsList();
-    if (currentView === "readiness") renderReadinessReport();
+    refreshCurrentView();
   }
 }
 
