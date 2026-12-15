@@ -6,7 +6,7 @@
   <title>SimTrack — Hospital Operational Readiness</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&family=DM+Sans:wght@300;400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=20261215a" />
+  <link rel="stylesheet" href="style.css?v=20261215b" />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@2.47.0/tabler-icons.min.css" />
 </head>
 <body>
@@ -825,6 +825,25 @@
     </div>
   </div>
 
+  <!-- Update gaps from an edited Excel file -->
+  <input type="file" id="gapUpFileInput" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" style="display:none" onchange="handleGapsUploadFile(this)" />
+  <div class="modal-overlay" id="gapUpModal">
+    <div class="modal large">
+      <div class="modal-header">
+        <h2 class="modal-title" id="gapUpTitle">Update gaps from file</h2>
+        <button class="modal-close" onclick="closeModal('gapUpModal')">✕</button>
+      </div>
+      <div class="modal-body">
+        <div id="gapUpSummary"></div>
+        <div id="gapUpList"></div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn-ghost" onclick="closeModal('gapUpModal')">Cancel</button>
+        <button class="btn-primary" id="gapUpConfirmBtn" onclick="confirmGapsUpload()">Back up &amp; apply</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Import sessions preview -->
   <div class="modal-overlay" id="sessImportModal">
     <div class="modal large">
@@ -849,11 +868,12 @@
 
   <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-firestore-compat.js"></script>
-  <script src="data.js?v=20261215a"></script>
-  <script src="scenarios-womens-newborn.js?v=20261215a"></script>
-  <script src="app.js?v=20261215a"></script>
-  <script src="services.js?v=20261215a"></script>
-  <script src="committees.js?v=20261215a"></script>
-  <script src="import.js?v=20261215a"></script>
+  <script src="data.js?v=20261215b"></script>
+  <script src="scenarios-womens-newborn.js?v=20261215b"></script>
+  <script src="app.js?v=20261215b"></script>
+  <script src="services.js?v=20261215b"></script>
+  <script src="committees.js?v=20261215b"></script>
+  <script src="import.js?v=20261215b"></script>
+  <script src="gapsxlsx.js?v=20261215b"></script>
 </body>
 </html>

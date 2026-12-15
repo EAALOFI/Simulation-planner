@@ -306,7 +306,9 @@ function svcGapsHtml(svc) {
       <div class="tab-actions">
         <p class="view-sub" style="margin:0">Gaps captured in this service's sessions, plus any logged against it directly.</p>
         <div style="display:flex;gap:8px">
-          <button class="btn-ghost" onclick="exportServiceGapsCsv('${escHtml(svc.id)}')">⬇ CSV</button>
+          <button class="btn-ghost" onclick="exportServiceGapsXlsx('${escHtml(svc.id)}')" title="Formatted workbook your team can edit and upload back">⬇ Excel</button>
+          <button class="btn-ghost" onclick="triggerGapsUpload('${escHtml(svc.id)}')" title="Apply changes from an edited Excel file (preview first; nothing is deleted)">⤴ Update from file</button>
+          <button class="btn-ghost" onclick="exportServiceGapsCsv('${escHtml(svc.id)}')" style="font-size:12px">⬇ CSV</button>
           <button class="btn-primary" onclick="openAddGapModal('${escHtml(svc.id)}')">+ Add Gap</button>
         </div>
       </div>
@@ -340,6 +342,7 @@ function svcReportHtml(svc) {
     <div class="tab-actions no-print">
       <p class="view-sub" style="margin:0">A self-contained report for leadership. Export to PDF from the print dialog.</p>
       <div style="display:flex;gap:8px">
+        <button class="btn-ghost" onclick="exportServiceGapsXlsx('${escHtml(svc.id)}')">⬇ Gaps (Excel)</button>
         <button class="btn-ghost" onclick="exportServiceGapsCsv('${escHtml(svc.id)}')">⬇ Gaps (CSV)</button>
         <button class="btn-secondary" onclick="window.print()">⬇ Export Report</button>
       </div>

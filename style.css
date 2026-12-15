@@ -1916,3 +1916,6 @@ body.dark .mobile-logo { filter: invert(1) brightness(0.88) sepia(0.05); }
 .import-pri.p-high { background: var(--amber-dim); color: var(--amber); }
 .import-pri.p-medium { background: var(--blue-dim); color: var(--blue); }
 .import-pri.p-low { background: var(--bg4); color: var(--text2); }
+.import-session > .import-session-title { margin-bottom: 6px; }
+.gx-old { color: var(--text2); text-decoration: line-through; }
+.gx-new { font-weight: 600; }

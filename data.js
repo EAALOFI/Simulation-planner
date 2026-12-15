@@ -2046,17 +2046,59 @@ function addGap(gap) {
   do { gap.id = "GAP-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); } while (used.has(gap.id));
   gaps.push(gap);
   saveGaps(gaps);
+  if (gap.sessionId) _syncSessionGapEntry(gap, gap); // list it on the session's form too
   return gap;
 }
 
 function updateGap(id, updates) {
   const gaps = getGaps();
   const idx = gaps.findIndex(g => g.id === id);
-  if (idx !== -1) { gaps[idx] = { ...gaps[idx], ...updates }; saveGaps(gaps); }
+  if (idx !== -1) {
+    const before = gaps[idx];
+    gaps[idx] = { ...before, ...updates };
+    saveGaps(gaps);
+    _syncSessionGapEntry(before, gaps[idx]);
+  }
 }
 
 function deleteGap(id) {
+  const gap = getGaps().find(g => g.id === id);
   saveGaps(getGaps().filter(g => g.id !== id));
+  if (gap) _syncSessionGapEntry(gap, null);
+}
+
+// A session's edit form is built from session.capturedGaps / plannedGaps, and
+// saving that form re-matches the registry by description. Keep those lists in
+// step with registry edits, otherwise a gap whose description was changed in
+// the registry (or by a file upload) would be dropped and re-created as "open"
+// the next time someone edits the session.
+function _syncSessionGapEntry(before, after) {
+  const sid = before && before.sessionId;
+  if (!sid) return;
+  const s = getSessionById(sid);
+  if (!s) return;
+  const norm = x => (x || "").trim().toLowerCase();
+  const key = norm(before.description);
+  const lists = { capturedGaps: [...(s.capturedGaps || [])], plannedGaps: [...(s.plannedGaps || [])] };
+  let found = null;
+  for (const k of ["capturedGaps", "plannedGaps"]) {
+    const i = lists[k].findIndex(e => norm(e.description) === key);
+    if (i !== -1) { found = [k, i]; break; }
+  }
+  if (!after) {
+    if (!found) return;
+    lists[found[0]].splice(found[1], 1);
+  } else {
+    const entry = { description: after.description, category: after.category, priority: after.priority };
+    if (found) {
+      const cur = lists[found[0]][found[1]];
+      if (cur.description === entry.description && cur.category === entry.category && cur.priority === entry.priority) return;
+      lists[found[0]][found[1]] = { ...cur, ...entry };
+    } else {
+      lists.capturedGaps.push(entry);
+    }
+  }
+  updateSession(sid, lists);
 }
 
 // Reconcile the registry gaps of a session against the desired list from the
