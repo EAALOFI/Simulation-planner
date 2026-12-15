@@ -1890,3 +1890,29 @@ body.dark .mobile-logo { filter: invert(1) brightness(0.88) sepia(0.05); }
 .policy-ref { font-size: 11.5px; font-weight: 600; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--text2); background: var(--bg4); border-radius: 6px; padding: 3px 8px; }
 .policy-overlap { font-size: 12.5px; color: var(--text2); margin-top: 6px; }
 .policy-overlap .overlap-tag { margin-right: 6px; }
+
+/* ── Import sessions preview ───────────────────────────── */
+.import-stats { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 10px; }
+.import-stats > div { flex: 1 1 120px; background: var(--bg4); border-radius: 8px; padding: 10px 12px; }
+.import-stats b { display: block; font-size: 20px; }
+.import-stats span { font-size: 12px; color: var(--text2); }
+.import-stats .import-err { background: var(--red-dim); color: var(--red); }
+.import-warn { background: var(--amber-dim); color: var(--amber); padding: 8px 12px; border-radius: 8px; font-size: 13px; }
+.import-session { border: 1px solid var(--bg4); border-radius: 10px; padding: 10px 12px; margin-top: 12px; }
+.import-session.has-err { border-color: var(--red); }
+.import-session-head { display: flex; justify-content: space-between; gap: 10px; align-items: flex-start; margin-bottom: 6px; }
+.import-session-title { font-weight: 600; }
+.import-session-meta { font-size: 12px; color: var(--text2); }
+.import-tag { font-size: 11px; font-weight: 600; padding: 3px 8px; border-radius: 99px; white-space: nowrap; }
+.import-tag.new { background: var(--green-dim); color: var(--green); }
+.import-tag.upd { background: var(--blue-dim); color: var(--blue); }
+.import-tag.err { background: var(--red-dim); color: var(--red); white-space: normal; }
+.import-gaps { width: 100%; border-collapse: collapse; font-size: 12px; }
+.import-gaps td { padding: 5px 6px; border-top: 1px solid var(--bg4); vertical-align: top; }
+.import-gaps td:nth-child(2), .import-gaps td:nth-child(4), .import-gaps td:nth-child(5) { color: var(--text2); white-space: nowrap; }
+.import-gaps tr.skip td { opacity: .5; text-decoration: line-through; }
+.import-pri { font-size: 11px; font-weight: 600; padding: 2px 7px; border-radius: 99px; }
+.import-pri.p-stopper, .import-pri.p-critical { background: var(--red-dim); color: var(--red); }
+.import-pri.p-high { background: var(--amber-dim); color: var(--amber); }
+.import-pri.p-medium { background: var(--blue-dim); color: var(--blue); }
+.import-pri.p-low { background: var(--bg4); color: var(--text2); }

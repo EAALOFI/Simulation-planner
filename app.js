@@ -186,6 +186,7 @@ window.addEventListener("DOMContentLoaded", async () => {
     setTimeout(() => document.getElementById("accessInput").focus(), 50);
     return; // Don't boot the app yet — bootAfterAccess() will handle it
   }
+  document.getElementById("accessOverlay").style.display = "none";
   bootAfterAccess();
 });
 

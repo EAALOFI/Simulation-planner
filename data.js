@@ -1520,6 +1520,26 @@ function saveData(key, data) {
 }
 
 function _firestoreWrite() {
+  _guardedSet("data", () => ({
+    sessions: _store.sessions,
+    gaps: _store.gaps,
+    weekOffset: _store.weekOffset,
+    customScenarios: _store.customScenarios
+  }));
+  autoSnapshot();
+}
+
+// ── Safe saving (no silent overwrites) ────────────────────────
+// Each document carries a revision number. A save only goes through if the
+// cloud copy is still at the revision this browser loaded; if someone else
+// saved in between, the save is refused (their work is kept) and the page
+// reloads with the latest data. Saves to one document run one at a time and
+// always send the newest local state.
+const _revs = {};          // docId -> revision this browser last loaded/saved
+const _saveQueues = {};    // docId -> { busy, next }
+let _saveConflict = false;
+
+function _guardedSet(docId, payloadFn) {
   if (!_db) return;
   if (!_loaded) {
     // Refuse to write before a confirmed successful load — guards against
@@ -1527,13 +1547,84 @@ function _firestoreWrite() {
     console.warn("SimTrack: write blocked — data not loaded from cloud yet.");
     return;
   }
-  _db.collection("simtrack").doc("data").set({
-    sessions: _store.sessions,
-    gaps: _store.gaps,
-    weekOffset: _store.weekOffset,
-    customScenarios: _store.customScenarios
-  }).catch(e => console.error("Firestore write error:", e));
-  autoSnapshot();
+  if (_saveConflict) return;
+  const q = _saveQueues[docId] || (_saveQueues[docId] = { busy: false, next: null });
+  q.next = payloadFn;
+  if (!q.busy) _drainSaves(docId);
+}
+
+function _pendingSaves() {
+  return Object.values(_saveQueues).some(q => q.busy || q.next);
+}
+
+async function _drainSaves(docId) {
+  const q = _saveQueues[docId];
+  q.busy = true;
+  while (q.next && !_saveConflict) {
+    const payloadFn = q.next;
+    q.next = null;
+    const ref = _db.collection("simtrack").doc(docId);
+    let saved = false;
+    for (let attempt = 1; attempt <= 3 && !saved; attempt++) {
+      try {
+        await _db.runTransaction(async t => {
+          const snap = await t.get(ref);
+          const cloudRev = snap.exists ? (snap.data().rev || 0) : 0;
+          const mine = _revs[docId] || 0;
+          if (cloudRev !== mine) { const e = new Error("save conflict"); e.conflict = true; throw e; }
+          const who = (typeof loadIdentity === "function" && loadIdentity()) || null;
+          t.set(ref, { ...payloadFn(), rev: mine + 1, savedAt: new Date().toISOString(), savedBy: who ? (who.name || null) : null });
+        });
+        _revs[docId] = (_revs[docId] || 0) + 1;
+        saved = true;
+      } catch (e) {
+        if (e && e.conflict) { _onSaveConflict(); break; }
+        console.error(`Firestore write error (${docId}), attempt ${attempt}:`, e);
+        if (attempt < 3) await new Promise(r => setTimeout(r, 1000 * attempt));
+        else {
+          if (!q.next) q.next = payloadFn; // keep the unsaved state for the next save
+          if (typeof showToast === "function") showToast("Cloud save failed — check your connection. Your changes are kept on this page; try again.", "error");
+        }
+      }
+    }
+    if (!saved) break;
+  }
+  q.busy = false;
+}
+
+function _onSaveConflict() {
+  if (_saveConflict) return;
+  _saveConflict = true;
+  alert("Someone else saved changes in SimTrack after you opened this page.\n\n" +
+    "To protect their work, your latest change was NOT saved.\n\n" +
+    "SimTrack will now reload with the latest data. Please redo your last change.");
+  location.reload();
+}
+
+// When the tab comes back into view, check whether someone else has saved in
+// the meantime; if so and nothing is being edited here, load the latest data
+// now rather than waiting for a refused save.
+async function _checkForNewerData() {
+  if (!_db || !_loaded || _saveConflict || _pendingSaves()) return;
+  try {
+    const snap = await _db.collection("simtrack").doc("data").get();
+    const cloudRev = snap.exists ? (snap.data().rev || 0) : 0;
+    if (cloudRev === (_revs.data || 0)) return;
+    if (document.querySelector(".modal-overlay.open")) {
+      if (typeof showToast === "function") showToast("Someone else has updated SimTrack. Finish this form, then reload the page to see their changes.", "error");
+      return;
+    }
+    location.reload();
+  } catch (e) { /* offline — the save check still protects the data */ }
+}
+if (typeof window !== "undefined") {
+  // Warn before closing the tab while a save is still on its way to the cloud.
+  window.addEventListener("beforeunload", e => {
+    if (!_saveConflict && _pendingSaves()) { e.preventDefault(); e.returnValue = ""; }
+  });
+}
+if (typeof document !== "undefined") {
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") _checkForNewerData(); });
 }
 
 // ── Backup & Restore ──────────────────────────────────────────
@@ -1612,6 +1703,7 @@ async function initFirestore() {
         _store.weekOffset = d.weekOffset || 0;
         _store.customScenarios = d.customScenarios || [];
       }
+      _revs.data = doc.exists ? (doc.data().rev || 0) : 0;
       await _loadModules();
       // Successful read (even a brand-new install with no doc) — safe to write now.
       _loaded = true;
@@ -1660,21 +1752,23 @@ async function _loadModules() {
   const [svcDoc, qDoc] = await Promise.all([col.doc("services").get(), col.doc("quality").get()]);
   _store.services = svcDoc.exists ? (svcDoc.data().services || []) : [];
   _store.committees = qDoc.exists ? (qDoc.data().committees || []) : [];
+  _revs.services = svcDoc.exists ? (svcDoc.data().rev || 0) : 0;
+  _revs.quality = qDoc.exists ? (qDoc.data().rev || 0) : 0;
   const auditDocIds = [];
   _store.committees.forEach(c => (c.auditYears || []).forEach(y => auditDocIds.push(_auditDocId(c.id, y))));
   const docs = await Promise.all(auditDocIds.map(id => col.doc(id).get()));
   _store.audits = [];
-  docs.forEach(d => { if (d.exists) _store.audits.push(...(d.data().audits || [])); });
+  docs.forEach((d, i) => {
+    _revs[auditDocIds[i]] = d.exists ? (d.data().rev || 0) : 0;
+    if (d.exists) _store.audits.push(...(d.data().audits || []));
+  });
 }
 
 function _auditDocId(committeeId, year) { return `qc-audits-${committeeId}-${year}`; }
 function _auditYear(a) { return (a.date || "").slice(0, 4) || "undated"; }
 
 function _writeDoc(docId, payload) {
-  if (!_db) return;
-  if (!_loaded) { console.warn("SimTrack: write blocked — data not loaded from cloud yet."); return; }
-  _db.collection("simtrack").doc(docId).set(payload)
-    .catch(e => { console.error(`Firestore write error (${docId}):`, e); if (typeof showToast === "function") showToast("Cloud save failed — check your connection.", "error"); });
+  _guardedSet(docId, () => payload);
 }
 
 function saveServicesStore() {
