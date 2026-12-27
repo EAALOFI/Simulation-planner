@@ -339,7 +339,7 @@ function buildSessionCard(s) {
   card.className = `session-card ${statusClass}`;
   card.innerHTML = `
     <div class="session-card-id">${s.id}</div>
-    ${s.serviceId ? serviceChip(s.serviceId) : ""}
+    ${sessionServiceChips(s)}
     <div class="session-card-title">${title}</div>
     <div class="session-card-meta">
       ${s.time ? `<span>⏱ ${s.time}</span>` : ""}
@@ -363,6 +363,8 @@ function openNewSessionModal(prefillDate = "", serviceId = "") {
   document.getElementById("sessionModalTitle").textContent = "Schedule New Session";
   clearSessionForm();
   populateSessionServiceSelect(serviceId || "");
+  _sessShared = new Set();
+  renderSessionShared();
   populateScenarioSelects();
   if (prefillDate) document.getElementById("sessionDate").value = prefillDate;
   updateSessionId();
@@ -379,6 +381,8 @@ function openEditSessionModal(sessionId) {
 
   document.getElementById("sessionModalTitle").textContent = "Edit Session";
   populateSessionServiceSelect(s.serviceId || "");
+  _sessShared = new Set(s.sharedServiceIds || []);
+  renderSessionShared();
   populateScenarioSelects();
   document.getElementById("sessionScenario").value = s.scenarioId || "";
   document.getElementById("sessionDate").value = s.date || "";
@@ -422,7 +426,33 @@ function clearSessionForm() {
   document.getElementById("sessionScenarioDoc").innerHTML = '<p class="empty-note">Select a scenario above to see its document.</p>';
 }
 
+// ── Shared sessions: "Also counts for" other services ─────────
+let _sessShared = new Set();
+function renderSessionShared() {
+  const box = document.getElementById("sessionSharedBox");
+  if (!box) return;
+  const lead = document.getElementById("sessionService")?.value || "";
+  if (lead) _sessShared.delete(lead);
+  const others = getServices().filter(sv => sv.id !== lead);
+  if (!lead || !others.length) { box.style.display = "none"; box.innerHTML = ""; return; }
+  const scenarioId = document.getElementById("sessionScenario")?.value || "";
+  box.style.display = "";
+  box.innerHTML = `<div class="shared-box-label">Also counts for <span>(one session, no duplicate; each gap can be tagged to its specialty)</span></div>` +
+    others.map(sv => {
+      const inList = scenarioId && (sv.scenarioIds || []).includes(scenarioId);
+      return `<label class="shared-opt"><input type="checkbox" value="${escHtml(sv.id)}"${_sessShared.has(sv.id) ? " checked" : ""} onchange="toggleSessionShared(this)"> ${escHtml(sv.name)}${inList ? ` <em>· this scenario is in its list</em>` : ""}</label>`;
+    }).join("");
+}
+function toggleSessionShared(cb) {
+  if (cb.checked) _sessShared.add(cb.value); else _sessShared.delete(cb.value);
+}
+function sessionServiceChips(s) {
+  const ids = sessionServiceIds(s);
+  return ids.length ? ids.map(serviceChip).join(" ") + " " : "";
+}
+
 function handleSessionServiceChange() {
+  renderSessionShared();
   const keep = document.getElementById("sessionScenario").value;
   populateScenarioSelects();
   document.getElementById("sessionScenario").value = keep;
@@ -431,6 +461,13 @@ function handleSessionServiceChange() {
 
 function handleScenarioChange() {
   const scenarioId = document.getElementById("sessionScenario").value;
+  // New session: tick the other services that list this scenario, so a shared
+  // scenario is logged once for all of them.
+  const lead = document.getElementById("sessionService")?.value || "";
+  if (!editingSessionId && lead && scenarioId) {
+    getServices().forEach(sv => { if (sv.id !== lead && (sv.scenarioIds || []).includes(scenarioId)) _sessShared.add(sv.id); });
+  }
+  renderSessionShared();
   updateSessionId();
   updateScenarioDocSlot(scenarioId);
   updatePreGaps(scenarioId);
@@ -685,6 +722,9 @@ function saveSession() {
     location: document.getElementById("sessionLocation").value.trim(),
     status,
     serviceId: document.getElementById("sessionService").value || null,
+    sharedServiceIds: document.getElementById("sessionService").value
+      ? [..._sessShared].filter(id => id !== document.getElementById("sessionService").value && getServiceById(id))
+      : [],
     capturedGaps,
     plannedGaps,
     updatedAt: new Date().toISOString()
@@ -743,7 +783,7 @@ function renderSessionsList() {
   if (statusF) sessions = sessions.filter(s => s.status === statusF);
   const progF = document.getElementById("programmeFilter")?.value || "";
   if (progF === "general") sessions = sessions.filter(s => !s.serviceId);
-  else if (progF) sessions = sessions.filter(s => s.serviceId === progF);
+  else if (progF) sessions = sessions.filter(s => sessionServiceIds(s).includes(progF));
 
   if (sessions.length === 0) {
     list.innerHTML = '<div class="empty-state">No sessions found.</div>';
@@ -759,7 +799,7 @@ function renderSessionsList() {
       <div class="session-row-id">${escHtml(s.id)}</div>
       <div>
         <div class="session-row-title">${escHtml(sc?.title || s.scenarioId)}</div>
-        <div class="session-row-meta">${s.serviceId ? serviceChip(s.serviceId) + " " : ""}${escHtml(sc?.department || "")}</div>
+        <div class="session-row-meta">${sessionServiceChips(s)}${escHtml(sc?.department || "")}</div>
         <div class="session-row-meta" style="font-size:11px;margin-top:2px;color:var(--text2)">logged by ${escHtml(s.loggedBy || "—")}</div>
       </div>
       <div class="session-row-meta">${formatDate(s.date)} ${s.time ? "at " + s.time : ""}</div>
@@ -797,7 +837,7 @@ function openDetailModal(sessionId) {
         <div class="detail-item"><label>Location</label><span>${escHtml(s.location || "—")}</span></div>
         <div class="detail-item"><label>Status</label><span><span class="badge badge-${s.status || "planned"}">${s.status || "planned"}</span></span></div>
         <div class="detail-item"><label>Scheduled by</label><span>${escHtml(s.loggedBy || "—")}</span></div>
-        <div class="detail-item"><label>Programme</label><span>${escHtml(s.serviceId ? (getServiceById(s.serviceId)?.name || s.serviceId) + " (service commissioning)" : "Hospital-wide simulation programme")}</span></div>
+        <div class="detail-item"><label>Programme</label><span>${escHtml(s.serviceId ? sessionServiceIds(s).map(id => getServiceById(id)?.name || id).join(" + ") + (sessionServiceIds(s).length > 1 ? " (shared session)" : " (service commissioning)") : "Hospital-wide simulation programme")}</span></div>
       </div>
     </div>
     ${s.feedback ? `
@@ -846,7 +886,7 @@ const _gq = sel => gapRoot()?.querySelector(sel) || null;
 
 function gapsInScope() {
   const all = getGaps();
-  return gapScopeSvc ? all.filter(g => gapServiceId(g) === gapScopeSvc) : all;
+  return gapScopeSvc ? all.filter(g => gapInService(g, gapScopeSvc)) : all;
 }
 
 // Switch between master and service registry; filters reset so nothing is
@@ -932,9 +972,10 @@ function renderGapsRegistry() {
   _renderGapFilterBar();
 
   const gaps = _applyGapFiltersAndSort(allGaps.filter(g => {
-    if (gapScopeSvc || gapFilterProgramme === "all") return true;
-    const sid = gapServiceId(g);
-    return gapFilterProgramme === "general" ? !sid : sid === gapFilterProgramme;
+    if (gapFilterProgramme === "all") return true;
+    // In a service's registry the same filter picks own vs shared gaps.
+    if (gapScopeSvc) return gapFilterProgramme === "shared" ? gapServiceIds(g).length > 1 : gapServiceIds(g).length === 1;
+    return gapInService(g, gapFilterProgramme === "general" ? null : gapFilterProgramme);
   }));
   const tbody = root.querySelector(".js-gaps-tbody");
   const COLS = 6;
@@ -965,7 +1006,7 @@ function renderGapsRegistry() {
         ${hasComment ? `<div class="gap-comment-preview">💬 ${escHtml(g.comment)}</div>` : ""}
       </td>
       <td style="font-size:12px;color:var(--text3)">${escHtml(g.category || "—")}</td>
-      <td style="font-size:12px;color:var(--text3)">${!gapScopeSvc && gapServiceId(g) ? serviceChip(gapServiceId(g)) + "<br>" : ""}${source}</td>
+      <td style="font-size:12px;color:var(--text3)">${gapSpecialtyHtml(g)}${source}</td>
       <td><span class="badge badge-${g.priority}">${escHtml(g.priority || "—")}</span></td>
       <td>
         <select onchange="onRegistryStatusChange(this, '${g.id}')"
@@ -1003,7 +1044,14 @@ function renderGapsRegistry() {
                 ${[["stopper","Stopper"],["critical","Critical"],["high","High"],["medium","Medium"],["low","Low"]].map(([v, l]) => `<option value="${v}"${g.priority===v?" selected":""}>${l}</option>`).join("")}
               </select>
             </div>
-            ${services.length && !(g.sessionId && getSessionById(g.sessionId)?.serviceId) ? `
+            ${sessionServiceIds(sess).length > 1 ? `
+            <div class="gap-edit-field">
+              <label class="gap-edit-label">Specialty</label>
+              <select class="gap-edit-service">
+                <option value=""${!g.serviceId ? " selected" : ""}>Shared — ${escHtml(sessionServiceIds(sess).map(id => getServiceById(id)?.code || getServiceById(id)?.name || id).join(" + "))}</option>
+                ${sessionServiceIds(sess).map(id => `<option value="${escHtml(id)}"${g.serviceId === id ? " selected" : ""}>${escHtml(getServiceById(id)?.name || id)} only</option>`).join("")}
+              </select>
+            </div>` : services.length && !(g.sessionId && getSessionById(g.sessionId)?.serviceId) ? `
             <div class="gap-edit-field">
               <label class="gap-edit-label">Programme</label>
               <select class="gap-edit-service">
@@ -1286,13 +1334,24 @@ function _renderGapFilterBar() {
     "General / Other":        "ti-dots-circle-horizontal",
   };
 
-  const activeCount = [gapFilterStatus, gapFilterPriority, gapFilterCategory, gapScopeSvc ? "all" : gapFilterProgramme].filter(v => v !== "all").length;
+  const activeCount = [gapFilterStatus, gapFilterPriority, gapFilterCategory, gapFilterProgramme].filter(v => v !== "all").length;
   const services = gapScopeSvc ? [] : getServices();
+  const scopeSvc = gapScopeSvc ? getServiceById(gapScopeSvc) : null;
+  const nShared = gapScopeSvc ? allGaps.filter(g => gapServiceIds(g).length > 1).length : 0;
 
   const el = _gq(".js-gap-filterbar");
   if (!el) return;
   el.innerHTML = `
     <div class="gf-bar">
+      ${nShared ? `
+      <div class="gf-group">
+        <span class="gf-label"><i class="ti ti-arrows-exchange"></i> Specialty</span>
+        <div class="gf-chips">
+          ${chip("programme","all","All","ti-list","gf-gray")}
+          ${chip("programme","own",escHtml((scopeSvc?.code || scopeSvc?.name || "This service") + " only"),"ti-rocket","gf-teal")}
+          ${chip("programme","shared",`Shared (${nShared})`,"ti-arrows-exchange","gf-teal")}
+        </div>
+      </div>` : ""}
       ${services.length ? `
       <div class="gf-group">
         <span class="gf-label"><i class="ti ti-building-hospital"></i> Programme</span>
@@ -1828,6 +1887,18 @@ function populateSessionServiceSelect(selected = "") {
   sel.innerHTML = `<option value="">Hospital-wide simulation programme</option>` +
     getServices().map(sv => `<option value="${escHtml(sv.id)}">Service commissioning — ${escHtml(sv.name)}</option>`).join("");
   sel.value = selected;
+}
+
+// Which specialty a gap belongs to, for the registry's source column.
+function gapSpecialtyHtml(g) {
+  const ids = gapServiceIds(g);
+  const sess = g.sessionId ? getSessionById(g.sessionId) : null;
+  const shared = sessionServiceIds(sess).length > 1;
+  const code = id => escHtml(getServiceById(id)?.code || getServiceById(id)?.name || "Service");
+  if (ids.length > 1) return `<span class="svc-chip svc-shared" title="Shared gap: belongs to every service on this session">⇄ ${ids.map(code).join(" + ")}</span><br>`;
+  if (!ids.length) return "";
+  if (gapScopeSvc && !shared) return "";
+  return serviceChip(ids[0]) + (shared ? ` <span class="svc-only">only</span>` : "") + "<br>";
 }
 
 function serviceChip(serviceId) {

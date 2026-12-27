@@ -73,7 +73,7 @@ function _buildImportActions(serviceId) {
       if (g.sessionId === id) return true;
       const s = g.sessionId ? getSessionById(g.sessionId) : null;
       const scId = g.scenarioId || (s && s.scenarioId);
-      return scId === src.scenarioId && gapServiceId(g) === svcForGaps;
+      return scId === src.scenarioId && gapInService(g, svcForGaps);
     }).map(g => _importNorm(g.description)));
     const seen = new Set();
     const gapRows = (src.gaps || []).map(g => {
@@ -81,13 +81,17 @@ function _buildImportActions(serviceId) {
       const priority = IMPORT_PRIORITIES.includes(_importNorm(g.priority)) ? _importNorm(g.priority) : "medium";
       const status = IMPORT_GAP_STATUS[_importNorm(g.status) || "open"] || "open";
       const workstream = WORKSTREAMS.includes(g.workstream) ? g.workstream : "General / Other";
+      // Optional specialty for a gap on a shared session (code or name).
+      const specialtyId = g.service ? _importGuessService(typeof g.service === "string" ? { code: g.service, name: g.service } : g.service) : "";
       let action = "add";
       if (!d) action = "invalid";
       else if (known.has(d) || seen.has(d)) action = "skip";
       seen.add(d);
-      return { ...g, priority, status, workstream, action };
+      return { ...g, priority, status, workstream, specialtyId, action };
     });
-    return { src, sc, existing, id, errors, gapRows };
+    // Optional other services this session also counts for (shared session).
+    const sharedIds = (src.sharedWith || []).map(x => _importGuessService(typeof x === "string" ? { code: x, name: x } : x)).filter(Boolean);
+    return { src, sc, existing, id, errors, gapRows, sharedIds };
   });
 }
 
@@ -132,13 +136,14 @@ function _refreshImportPreview() {
         <div>
           <div class="import-session-title">${escHtml(a.sc ? a.sc.title : a.src.scenarioId)}</div>
           <div class="import-session-meta">${escHtml(formatDate(a.src.date))}${a.src.time ? " · " + escHtml(a.src.time) : ""}${a.src.leader ? " · " + escHtml(a.src.leader) : ""}${a.src.location ? " · " + escHtml(a.src.location) : ""}</div>
+          ${(() => { const lead = a.existing ? a.existing.serviceId : _importPlan.serviceId; const ids = [...new Set([lead, ...(a.existing?.sharedServiceIds || []), ...a.sharedIds].filter(Boolean))]; return ids.length > 1 ? `<div class="import-session-meta">⇄ Shared session: ${ids.map(id => escHtml(getServiceById(id)?.name || id)).join(" + ")}</div>` : ""; })()}
         </div>
         <span class="import-tag ${a.errors.length ? "err" : a.existing ? "upd" : "new"}">${a.errors.length ? escHtml(a.errors.join("; ")) : a.existing ? "Update " + escHtml(a.existing.id) : "New · " + escHtml(a.id)}</span>
       </div>
       <table class="import-gaps"><tbody>
         ${a.gapRows.map(g => `<tr class="${g.action !== "add" ? "skip" : ""}">
           <td>${escHtml(g.description)}${g.comment ? `<div class="form-hint">${escHtml(g.comment)}</div>` : ""}</td>
-          <td>${escHtml(g.workstream)}</td>
+          <td>${escHtml(g.workstream)}${g.specialtyId ? `<div class="form-hint">${escHtml(getServiceById(g.specialtyId)?.code || getServiceById(g.specialtyId)?.name || "")} only</div>` : (a.sharedIds.length || (a.existing?.sharedServiceIds || []).length) ? `<div class="form-hint">Shared</div>` : ""}</td>
           <td><span class="import-pri p-${g.priority}">${PRI[g.priority]}</span></td>
           <td>${ST[g.status]}</td>
           <td>${g.action === "add" ? "Add" : g.action === "skip" ? "Already logged" : "Invalid"}</td>
@@ -183,6 +188,7 @@ async function confirmImport() {
           participants: ex.participants || src.participants || "",
           location: ex.location || src.location || "",
           serviceId: ex.serviceId || _importPlan.serviceId || null,
+          sharedServiceIds: [...new Set([...(ex.sharedServiceIds || []), ...a.sharedIds])].filter(id => id !== (ex.serviceId || _importPlan.serviceId)),
           capturedGaps: [...(ex.capturedGaps || []), ...capturedAdd],
           updatedAt: now
         });
@@ -192,6 +198,7 @@ async function confirmImport() {
           leader: src.leader || "", participants: src.participants || "", location: src.location || "",
           status: src.status === "planned" ? "planned" : "completed",
           serviceId: _importPlan.serviceId || null,
+          sharedServiceIds: _importPlan.serviceId ? a.sharedIds.filter(id => id !== _importPlan.serviceId) : [],
           capturedGaps: capturedAdd, plannedGaps: [],
           createdAt: now, updatedAt: now, loggedBy: who, importedFrom: _importPlan.file.title || "import"
         });
@@ -200,6 +207,7 @@ async function confirmImport() {
       toAdd.forEach(g => {
         const gap = addGap({
           sessionId, description: g.description.trim(), category: g.workstream, priority: g.priority,
+          ...(g.specialtyId ? { serviceId: g.specialtyId } : {}),
           date: src.date, status: g.status, loggedBy: who, comment: g.comment || ""
         });
         expectGaps.push(gap.id);

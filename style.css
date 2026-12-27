@@ -1919,3 +1919,13 @@ body.dark .mobile-logo { filter: invert(1) brightness(0.88) sepia(0.05); }
 .import-session > .import-session-title { margin-bottom: 6px; }
 .gx-old { color: var(--text2); text-decoration: line-through; }
 .gx-new { font-weight: 600; }
+
+/* Shared sessions */
+.shared-box{margin-top:8px;padding:8px 10px;border:1px dashed var(--border);border-radius:6px;background:var(--bg3)}
+.shared-box-label{text-transform:none;letter-spacing:normal;font-size:12px;font-weight:600;color:var(--text2);margin-bottom:4px}
+.shared-box-label span{font-weight:400;color:var(--text3)}
+.shared-opt{text-transform:none;letter-spacing:normal;color:var(--text);display:flex;align-items:center;gap:6px;font-size:13px;font-weight:400;margin:3px 0;cursor:pointer}
+.shared-opt input{width:auto;margin:0}
+.shared-opt em{font-style:normal;color:var(--text3);font-size:12px}
+.svc-chip.svc-shared{background:#f1e9fe;color:#6d28d9;border-color:#ddd0fb}
+.svc-only{font-size:11px;color:var(--text3)}

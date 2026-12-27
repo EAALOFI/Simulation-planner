@@ -297,8 +297,8 @@ const _gxWorkstream = label => WORKSTREAMS.find(w => _gxKey(w) === _gxKey(label)
 function _gxBuildActions() {
   const { snap, rows, serviceId } = _gxPlan;
   const updates = [], adds = [], conflicts = [], problems = [], gone = [];
-  const svcGaps = getGaps().filter(g => gapServiceId(g) === serviceId);
-  const svcSessions = getSessions().filter(s => s.serviceId === serviceId);
+  const svcGaps = getGaps().filter(g => gapInService(g, serviceId));
+  const svcSessions = getSessions().filter(s => sessionServiceIds(s).includes(serviceId));
   const seenNew = new Set();
 
   rows.forEach(r => {

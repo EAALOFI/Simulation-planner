@@ -72,8 +72,8 @@ function serviceUseTag(scenarioId) {
 // ── Metrics ───────────────────────────────────────────────────
 function serviceData(serviceId) {
   const svc = getServiceById(serviceId);
-  const sessions = getSessions().filter(s => s.serviceId === serviceId);
-  const gaps = getGaps().filter(g => gapServiceId(g) === serviceId);
+  const sessions = getSessions().filter(s => sessionServiceIds(s).includes(serviceId));
+  const gaps = getGaps().filter(g => gapInService(g, serviceId));
   const scenarioIds = svc ? (svc.scenarioIds || []) : [];
   const scenarioOf = g => g.scenarioId || getSessionById(g.sessionId)?.scenarioId || null;
 
@@ -598,6 +598,11 @@ function confirmDeleteService() {
   if (!confirm(`Delete the service workspace "${s.name}"?\n\nNothing is lost: its ${n} session(s), their gaps and ${ng} other gap(s) ${dest}.${target ? " Its scenarios are added to that service's set." : ""}`)) return;
   // Re-home sessions/gaps so nothing points at a missing service.
   getSessions().filter(x => x.serviceId === s.id).forEach(x => updateSession(x.id, { serviceId: into || null }));
+  getSessions().filter(x => (x.sharedServiceIds || []).includes(s.id)).forEach(x => {
+    const rest = (x.sharedServiceIds || []).filter(id => id !== s.id && id !== x.serviceId);
+    if (into && into !== x.serviceId && !rest.includes(into)) rest.push(into);
+    updateSession(x.id, { sharedServiceIds: rest });
+  });
   getGaps().filter(g => g.serviceId === s.id).forEach(g => updateGap(g.id, { serviceId: into || null }));
   if (target) updateService(target.id, { scenarioIds: [...new Set([...(target.scenarioIds || []), ...(s.scenarioIds || [])])] });
   deleteService(s.id);

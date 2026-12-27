@@ -1824,6 +1824,24 @@ function gapServiceId(g) {
   return null;
 }
 
+// Shared sessions: one session can count for several services (e.g. a preterm
+// delivery is both OB/GYN and NICU), so the same run is never logged twice.
+// serviceId is the lead service; sharedServiceIds lists the others.
+function sessionServiceIds(s) {
+  if (!s) return [];
+  return [...new Set([s.serviceId, ...(s.sharedServiceIds || [])].filter(Boolean))];
+}
+// Services a gap belongs to. A gap tagged with a specialty (serviceId) belongs
+// to that service only; an untagged gap on a shared session belongs to all of
+// the session's services and is shown in each, as one record.
+function gapServiceIds(g) {
+  if (g.serviceId) return [g.serviceId];
+  return g.sessionId ? sessionServiceIds(getSessionById(g.sessionId)) : [];
+}
+function gapInService(g, serviceId) {
+  return serviceId ? gapServiceIds(g).includes(serviceId) : gapServiceIds(g).length === 0;
+}
+
 // ── Committees & audits ──
 function getCommittees() { return _store.committees; }
 function getCommitteeById(id) { return _store.committees.find(c => c.id === id) || null; }
@@ -2152,7 +2170,7 @@ function reconcileSessionGaps(sessionId, desiredGaps, date, loggedBy) {
 // that programme so each commissioned service carries forward only its own gaps.
 function getGapsForScenario(scenarioId, serviceId) {
   return getGaps().filter(g => {
-    if (serviceId !== undefined && gapServiceId(g) !== (serviceId || null)) return false;
+    if (serviceId !== undefined && !gapInService(g, serviceId || null)) return false;
     if (g.scenarioId === scenarioId) return true;
     if (!g.sessionId) return false;
     const session = getSessionById(g.sessionId);
