@@ -11,11 +11,11 @@
 //  cloud copy is read back afterwards to confirm every change landed.
 // ============================================================
 
-const GX_VERSION = 1;
+const GX_VERSION = 2;   // 2: Specialty column (K) for gaps on shared sessions
 const GX_PRI = { stopper: "Stopper", critical: "Critical", high: "High", medium: "Medium", low: "Low" };
 const GX_STATUS = { open: "Open", "in-progress": "In progress", resolved: "Resolved" };
 const GX_FIELDS = ["description", "category", "priority", "status", "comment"];
-const GX_FIELD_LABEL = { description: "Description", category: "Workstream", priority: "Priority", status: "Status", comment: "Comment" };
+const GX_FIELD_LABEL = { description: "Description", category: "Workstream", priority: "Priority", status: "Status", comment: "Comment", specialty: "Specialty" };
 const GX_NO_SESSION = "(no session — service level)";
 const GX_NEW_ROWS = 25;
 const GX_HEADER_ROW = 7;
@@ -51,6 +51,24 @@ const _gxSessionLabel = s => `${s.id} · ${getScenarioById(s.scenarioId)?.title 
 const _gxScenarioOf = g => g.scenarioId || getSessionById(g.sessionId)?.scenarioId || null;
 const _gxFileBase = svc => (svc.code || svc.name).replace(/[^\w-]+/g, "_");
 
+// Specialty of a gap, as shown in column K: "Shared" or "<code> only" on a
+// shared session; on a single-service session just that service's code.
+const GX_SHARED = "Shared";
+const _gxSvcCode = id => { const s = getServiceById(id); return s ? (s.code || s.name) : ""; };
+function _gxSpecialtyLabel(g) {
+  const sess = g.sessionId ? getSessionById(g.sessionId) : null;
+  if (sessionServiceIds(sess).length > 1) return g.serviceId ? `${_gxSvcCode(g.serviceId)} only` : GX_SHARED;
+  const ids = gapServiceIds(g);
+  return ids.length ? _gxSvcCode(ids[0]) : "";
+}
+// "Shared" → null; "<code> only" (or the code/name alone) → that service's id; unknown → undefined
+function _gxSpecialtyId(label) {
+  const k = _gxKey(label).replace(/\s+only$/, "");
+  if (k === _gxKey(GX_SHARED)) return null;
+  const s = getServices().find(v => _gxKey(v.code) === k || _gxKey(v.name) === k);
+  return s ? s.id : undefined;
+}
+
 // ── Export ─────────────────────────────────────────────────────
 async function exportServiceGapsXlsx(serviceId) {
   let ExcelJS;
@@ -80,7 +98,7 @@ async function exportServiceGapsXlsx(serviceId) {
   });
   ws.pageSetup.printTitlesRow = `${GX_HEADER_ROW}:${GX_HEADER_ROW}`;
   ws.headerFooter.oddFooter = `&L${svc.name.replace(/&/g, "&&")} — Gaps registry&RPage &P of &N`;
-  const widths = [14, 30, 22, 12, 56, 22, 11, 13, 42, 16];
+  const widths = [14, 30, 22, 12, 56, 22, 11, 13, 42, 16, 18];
   widths.forEach((w, i) => { ws.getColumn(i + 1).width = w; });
   ws.getColumn(1).hidden = true;
 
@@ -88,15 +106,16 @@ async function exportServiceGapsXlsx(serviceId) {
   const lists = wb.addWorksheet("Lists", { state: "hidden" });
   const scenarioTitles = [...new Set([...(svc.scenarioIds || []).map(id => getScenarioById(id)?.title).filter(Boolean), ...gaps.map(scTitle).filter(Boolean)])].sort();
   const sessionLabels = [GX_NO_SESSION, ...d.sessions.slice().sort((a, b) => (a.date || "").localeCompare(b.date || "")).map(_gxSessionLabel)];
-  const cols = [["Workstream", WORKSTREAMS], ["Priority", Object.values(GX_PRI)], ["Status", Object.values(GX_STATUS)], ["Session", sessionLabels], ["Scenario", scenarioTitles]];
+  const specialtyLabels = [GX_SHARED, ...getServices().map(v => `${v.code || v.name} only`)];
+  const cols = [["Workstream", WORKSTREAMS], ["Priority", Object.values(GX_PRI)], ["Status", Object.values(GX_STATUS)], ["Session", sessionLabels], ["Scenario", scenarioTitles], ["Specialty", specialtyLabels]];
   cols.forEach(([h, vals], c) => { lists.getCell(1, c + 1).value = h; vals.forEach((v, r) => { lists.getCell(r + 2, c + 1).value = v; }); });
-  const listRef = c => `Lists!$${"ABCDE"[c]}$2:$${"ABCDE"[c]}$${Math.max(2, cols[c][1].length + 1)}`;
+  const listRef = c => `Lists!$${"ABCDEF"[c]}$2:$${"ABCDEF"[c]}$${Math.max(2, cols[c][1].length + 1)}`;
 
   // Hidden copy of every gap as exported — the basis for spotting what changed
   const snap = wb.addWorksheet("_simtrack", { state: "veryHidden" });
   snap.getCell("A1").value = JSON.stringify({ app: "SimTrack-gaps", version: GX_VERSION, serviceId, serviceName: svc.name, exportedAt: now.toISOString(), exportedBy: who, rev: (typeof _revs !== "undefined" && _revs.data) || 0 });
-  snap.addRow(["id", ...GX_FIELDS]);
-  gaps.forEach(g => snap.addRow([g.id, g.description || "", g.category || "", g.priority || "", g.status || "open", g.comment || ""]));
+  snap.addRow(["id", ...GX_FIELDS, "specialty"]);
+  gaps.forEach(g => snap.addRow([g.id, g.description || "", g.category || "", g.priority || "", g.status || "open", g.comment || "", _gxSpecialtyLabel(g)]));
 
 
   const TEAL = "FF0E7490", INK = "FF1F2937", MUTED = "FF6B7280", LOCKED = "FFF3F4F6", LINE = "FFE5E7EB";
@@ -104,14 +123,14 @@ async function exportServiceGapsXlsx(serviceId) {
   const fill = argb => ({ type: "pattern", pattern: "solid", fgColor: { argb } });
   const thin = { style: "thin", color: { argb: LINE } };
 
-  ws.mergeCells("B1:J1");
+  ws.mergeCells("B1:K1");
   Object.assign(ws.getCell("B1"), { value: `${svc.name} — Gaps registry`, font: font({ size: 18, bold: true, color: { argb: TEAL } }) });
   ws.getRow(1).height = 30;
-  ws.mergeCells("B2:J2");
+  ws.mergeCells("B2:K2");
   Object.assign(ws.getCell("B2"), { value: `Exported ${now.toLocaleString("en-GB", { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" })}${who ? " by " + who : ""} · SimTrack · Almather Hospital`, font: font({ color: { argb: MUTED } }) });
-  ws.mergeCells("B3:J3");
+  ws.mergeCells("B3:K3");
   Object.assign(ws.getCell("B3"), {
-    value: "How to update: change the white cells only (grey cells are locked). Pick Workstream, Priority and Status from the dropdowns. Add new gaps in the rows under \"New gaps\". Then in SimTrack open the service → Gaps → ⤴ Update from file.",
+    value: "How to update: change the white cells only (grey cells are locked). Pick Workstream, Priority and Status from the dropdowns. On a session shared by two services, Specialty says whose gap it is (\"Shared\" = both). Add new gaps in the rows under \"New gaps\". Then in SimTrack open the service → Gaps → ⤴ Update from file.",
     font: font({ italic: true, color: { argb: MUTED } }), alignment: { wrapText: true, vertical: "top" }
   });
   ws.getRow(3).height = 30;
@@ -141,7 +160,7 @@ async function exportServiceGapsXlsx(serviceId) {
   });
   ws.getRow(4).height = 26;
 
-  const headers = ["Gap ID", "Scenario", "Session", "Date identified", "Description", "Workstream", "Priority", "Status", "Comment", "Logged by"];
+  const headers = ["Gap ID", "Scenario", "Session", "Date identified", "Description", "Workstream", "Priority", "Status", "Comment", "Logged by", "Specialty"];
   const hr = ws.getRow(GX_HEADER_ROW);
   headers.forEach((h, i) => {
     const c = hr.getCell(i + 1);
@@ -154,7 +173,7 @@ async function exportServiceGapsXlsx(serviceId) {
     cell.dataValidation = { type: "list", allowBlank: true, formulae: [listRef(listIdx)], showErrorMessage: true, errorStyle: "stop", errorTitle: title, error: `Choose a ${title.toLowerCase()} from the list.` };
   };
   const styleRow = (row, editable, opts = {}) => {
-    for (let c = 1; c <= 10; c++) {
+    for (let c = 1; c <= 11; c++) {
       const cell = row.getCell(c);
       const ed = editable.includes(c);
       cell.font = font(c === 3 ? { size: 9, color: { argb: MUTED } } : {});
@@ -166,6 +185,7 @@ async function exportServiceGapsXlsx(serviceId) {
     setDropdown(row.getCell(6), 0, "Workstream");
     setDropdown(row.getCell(7), 1, "Priority");
     setDropdown(row.getCell(8), 2, "Status");
+    if (editable.includes(11)) setDropdown(row.getCell(11), 5, "Specialty");
   };
 
   let prevGroup = null;
@@ -173,9 +193,10 @@ async function exportServiceGapsXlsx(serviceId) {
     const s = g.sessionId ? getSessionById(g.sessionId) : null;
     const row = ws.getRow(firstData + i);
     row.values = [g.id, scTitle(g) || "—", s ? s.id : "—", g.date ? formatDate(g.date) : "", g.description || "", g.category || "General / Other",
-      GX_PRI[g.priority] || "Medium", GX_STATUS[g.status] || "Open", g.comment || "", g.loggedBy || ""];
+      GX_PRI[g.priority] || "Medium", GX_STATUS[g.status] || "Open", g.comment || "", g.loggedBy || "", _gxSpecialtyLabel(g)];
     const group = (g.sessionId || "") + "|" + scTitle(g);
-    styleRow(row, [5, 6, 7, 8, 9], { groupTop: prevGroup !== null && group !== prevGroup });
+    const sharedSession = sessionServiceIds(s).length > 1;
+    styleRow(row, sharedSession ? [5, 6, 7, 8, 9, 11] : [5, 6, 7, 8, 9], { groupTop: prevGroup !== null && group !== prevGroup });
     // Excel doesn't grow wrapped rows by itself — size each row to its longest cell
     const lines = Math.max(1, ...[[2, 30], [5, 56], [6, 22], [9, 42]].map(([c, w]) =>
       String(row.getCell(c).value || "").split("\n").reduce((n, part) => n + Math.max(1, Math.ceil(part.length / w)), 0)));
@@ -183,14 +204,14 @@ async function exportServiceGapsXlsx(serviceId) {
     prevGroup = group;
   });
 
-  ws.mergeCells(`B${newMarker}:J${newMarker}`);
+  ws.mergeCells(`B${newMarker}:K${newMarker}`);
   const mk = ws.getCell(`B${newMarker}`);
-  mk.value = "New gaps — one per row. Choose the session (or the scenario, for a gap not tied to a session), then fill in the white cells. Leave unused rows empty.";
+  mk.value = "New gaps — one per row. Choose the session (or the scenario, for a gap not tied to a session), then fill in the white cells. Specialty matters only on a shared session (blank = this service only). Leave unused rows empty.";
   mk.font = font({ bold: true, color: { argb: TEAL } }); mk.fill = fill("FFECFEFF"); mk.alignment = { vertical: "middle", wrapText: true };
   ws.getRow(newMarker).height = 30;
   for (let r = newMarker + 1; r <= lastRow; r++) {
     const row = ws.getRow(r);
-    styleRow(row, [2, 3, 5, 6, 7, 8, 9]);
+    styleRow(row, [2, 3, 5, 6, 7, 8, 9, 11]);
     setDropdown(row.getCell(2), 4, "Scenario");
     setDropdown(row.getCell(3), 3, "Session");
     row.getCell(3).font = font();
@@ -198,7 +219,7 @@ async function exportServiceGapsXlsx(serviceId) {
   }
 
   // Colour follows the value, so it updates as people change the dropdowns
-  const rng = `B${firstData}:J${lastRow}`;
+  const rng = `B${firstData}:K${lastRow}`;
   const priFill = { Stopper: ["FFFEE2E2", "FF991B1B"], Critical: ["FFFEE2E2", "FFDC2626"], High: ["FFFEF3C7", "FFB45309"], Medium: ["FFDBEAFE", "FF1D4ED8"], Low: ["FFF1F5F9", "FF475569"] };
   ws.addConditionalFormatting({
     ref: rng,
@@ -213,7 +234,7 @@ async function exportServiceGapsXlsx(serviceId) {
     rules: [["Open", "FFDC2626"], ["In progress", "FFD97706"], ["Resolved", "FF16A34A"]].map(([k, c], i) => ({ type: "expression", priority: 10 + i, formulae: [`$H${firstData}="${k}"`], style: { font: { bold: true, color: { argb: c } } } }))
   });
 
-  if (gaps.length) ws.autoFilter = { from: { row: GX_HEADER_ROW, column: 2 }, to: { row: lastExisting, column: 10 } };
+  if (gaps.length) ws.autoFilter = { from: { row: GX_HEADER_ROW, column: 2 }, to: { row: lastExisting, column: 11 } };
   await ws.protect("", { selectLockedCells: true, selectUnlockedCells: true, formatColumns: true, formatRows: true, autoFilter: true });
 
   const buf = await wb.xlsx.writeBuffer();
@@ -273,7 +294,7 @@ function _gxParseWorkbook(wb) {
     if (r < 3) return;
     const v = i => _gxNorm(_gxText(row.getCell(i).value));
     const id = v(1);
-    if (id) snap[id] = { description: v(2), category: v(3), priority: v(4), status: v(5), comment: v(6) };
+    if (id) snap[id] = { description: v(2), category: v(3), priority: v(4), status: v(5), comment: v(6), specialty: meta.version >= 2 ? v(7) : null };
   });
   let header = 0;
   ws.eachRow((row, r) => { if (!header && _gxNorm(_gxText(row.getCell(1).value)) === "Gap ID") header = r; });
@@ -283,7 +304,7 @@ function _gxParseWorkbook(wb) {
     const row = ws.getRow(r);
     if (row.getCell(5).isMerged) continue;               // the "New gaps" banner
     const v = i => _gxNorm(_gxText(row.getCell(i).value));
-    const rec = { row: r, id: v(1), scenario: v(2), session: v(3), description: v(5), workstream: v(6), priority: v(7), status: v(8), comment: v(9) };
+    const rec = { row: r, id: v(1), scenario: v(2), session: v(3), description: v(5), workstream: v(6), priority: v(7), status: v(8), comment: v(9), specialty: v(11) };
     if (!rec.id && !rec.description) continue;           // empty row / section marker
     rows.push(rec);
   }
@@ -328,6 +349,19 @@ function _gxBuildActions() {
         if (w !== o) { conflicts.push({ where, text: cur.description, field: f, website: w, file: n }); return; }
         changes[f] = { from: o, to: n };
       });
+      // Specialty (shared sessions only; files from before version 2 have none)
+      if (orig.specialty !== null && orig.specialty !== undefined) {
+        const o = _gxNorm(orig.specialty), n = _gxNorm(r.specialty), w = _gxSpecialtyLabel(cur);
+        if (n && n !== o && w !== n) {
+          const sess = cur.sessionId ? getSessionById(cur.sessionId) : null;
+          const ids = sessionServiceIds(sess);
+          const to = _gxSpecialtyId(n);
+          if (w !== o) conflicts.push({ where, text: cur.description, field: "specialty", website: w, file: n });
+          else if (ids.length < 2) problems.push({ where, text: cur.description, why: "Specialty can only be changed on a session shared by several services" });
+          else if (to === undefined || (to && !ids.includes(to))) problems.push({ where, text: cur.description, why: `unknown specialty "${n}" — choose Shared or one of this session's services` });
+          else changes.specialty = { from: o, to: n, serviceId: to };
+        }
+      }
       if (Object.keys(changes).length) updates.push({ id: r.id, text: cur.description, changes });
       return;
     }
@@ -349,7 +383,14 @@ function _gxBuildActions() {
     const dup = svcGaps.some(g => _gxKey(g.description) === _gxKey(r.description) && (_gxScenarioOf(g) || "") === (scenarioId || ""));
     if (dup || seenNew.has(k)) { problems.push({ where, text: r.description, why: "Already logged — skipped" }); return; }
     seenNew.add(k);
-    adds.push({
+    // Specialty on a shared session: "Shared" → no tag; blank → this service
+    let newSvc = serviceId;
+    if (session && sessionServiceIds(session).length > 1 && r.specialty) {
+      const to = _gxSpecialtyId(r.specialty);
+      if (to === undefined || (to && !sessionServiceIds(session).includes(to))) { problems.push({ where, text: r.description, why: `unknown specialty "${r.specialty}"` }); return; }
+      newSvc = to;
+    }
+    adds.push({ serviceId: newSvc,
       where, description: r.description, category: category || "General / Other", priority: priority || "medium", status: status || "open",
       comment: r.comment, sessionId: session ? session.id : null, scenarioId, date: session ? session.date : localDateStr(new Date()),
       defaults: [!category && "workstream", !priority && "priority", !status && "status"].filter(Boolean)
@@ -421,14 +462,17 @@ async function confirmGapsUpload() {
     const expect = [];             // [gapId, field, value]
     a.updates.forEach(u => {
       const upd = {};
-      Object.entries(u.changes).forEach(([f, c]) => { upd[f] = c.to; expect.push([u.id, f, c.to]); });
+      Object.entries(u.changes).forEach(([f, c]) => {
+        if (f === "specialty") { upd.serviceId = c.serviceId; expect.push([u.id, "serviceId", c.serviceId || ""]); }
+        else { upd[f] = c.to; expect.push([u.id, f, c.to]); }
+      });
       upd.updatedAt = new Date().toISOString();
       updateGap(u.id, upd);
     });
     a.adds.forEach(g => {
       const gap = addGap({
         description: g.description, category: g.category, priority: g.priority, status: g.status, comment: g.comment || "",
-        sessionId: g.sessionId, scenarioId: g.scenarioId, serviceId: _gxPlan.serviceId, date: g.date, loggedBy: who
+        sessionId: g.sessionId, scenarioId: g.scenarioId, serviceId: g.serviceId, date: g.date, loggedBy: who
       });
       expect.push([gap.id, "description", g.description]);
     });
